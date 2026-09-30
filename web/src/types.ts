@@ -1,0 +1,343 @@
+export type Leg = {
+  last: number;
+  change: number | null;
+  change_pct: number | null;
+};
+
+export type Quote = {
+  name: string;
+  last: number;
+  mark: number;
+  change: number | null;
+  change_pct: number | null;
+  session: string;
+  as_of: string | null;
+  volume: number | null;
+  shares: number | null;
+  market_cap: number | null;
+  equity_beta: number | null;
+  extended: {
+    last: number;
+    change: number | null;
+    change_pct: number | null;
+    as_of: string | null;
+  } | null;
+  open: number | null;
+  high: number | null;
+  low: number | null;
+  prev_close: number | null;
+  fetched_at: number;
+  legs: {
+    btc: Leg | null;
+    qqq: Leg | null;
+    vix: Leg | null;
+    dxy: Leg | null;
+    us10y: Leg | null;
+  };
+};
+
+export type Treasury = {
+  btc: number;
+  cost_usd: number | null;
+  avg_cost: number | null;
+  usd_reserve: number | null;
+  usd_cash: number | null;
+  as_of: string | null;
+  period_btc: number | null;
+  period_avg: number | null;
+  period_cost_usd: number | null;
+  shares: number;
+  source: string | null;
+  filing_url: string | null;
+  coingecko_mnav: number | null;
+  share_count_note: string | null;
+  supply_pct: number;
+};
+
+export type Part = {
+  name: string;
+  weight: number;
+  base: number;
+  bull: number;
+  bear: number;
+  detail: string;
+};
+
+export type Likely = {
+  price: number;
+  return: number;
+  near: number;
+  n: number;
+  path: Point[];
+  resistance: number | null;
+  support: number | null;
+  above_resistance: number | null;
+  inside: number | null;
+  below_support: number | null;
+};
+
+export type Horizon = {
+  sessions: number;
+  label: string;
+  base: number;
+  bull: number;
+  bear: number;
+  nudge: number;
+  parts: Part[];
+  notes: string[];
+  likely: Likely | null;
+};
+
+export type Signal = {
+  id: string;
+  label: string;
+  raw: number | null;
+  text: string;
+  score: number | null;
+};
+
+export type StanceRow = {
+  id: string;
+  name: string;
+  vote: number;
+  vote_label: "Buy" | "Sell" | "No vote";
+  detail: string;
+};
+
+export type Stance = {
+  label: "Buy" | "Sell" | "Stand aside";
+  net: number;
+  need: number;
+  summary: string;
+  rows: StanceRow[];
+  record: string;
+};
+
+export type Model = {
+  targets: { m1: Horizon; q1: Horizon };
+  swing: Swing;
+  rider?: Rider | null;
+  signals?: SignalTape | null;
+  reconciliation?: Reconciliation | null;
+  forecasts: SwingForecast[];
+  data_quality: { as_of: string; stale: boolean; blocked: boolean; repaired_bars?: string[]; dropped_bars?: string[] };
+  stance: Stance;
+  regime: { score: number | null; label: string; sentence: string; signals: Signal[] };
+  beta: {
+    s63: { alpha: number; beta: number; corr: number; n: number } | null;
+    s252: { alpha: number; beta: number; corr: number; n: number } | null;
+    equity: number | null;
+  };
+  levels: {
+    sma50: number | null;
+    sma200: number | null;
+    high252: number;
+    high252_date: string;
+    low252: number;
+    low252_date: string;
+    swing_high: number | null;
+    swing_low: number | null;
+    rsi14: number | null;
+    vol20: number | null;
+    vol60: number | null;
+    one_sigma_21: number | null;
+    one_sigma_63: number | null;
+    dd252: number | null;
+    dd756: number | null;
+    volume_ratio: number | null;
+    prior_high: number;
+    prior_low: number;
+  };
+  returns: Record<string, number | null>;
+  paths: { h21: number[][]; h63: number[][] };
+  trend: {
+    support_ago: number | null;
+    resistance_ago: number | null;
+    support_touches: number | null;
+    resistance_touches: number | null;
+    reg_r2: number | null;
+    week_pct: number | null;
+  };
+};
+
+export type Street = {
+  mean: number;
+  low: number | null;
+  high: number | null;
+  buy: number | null;
+  hold: number | null;
+  sell: number | null;
+  history: { date: string; target: number }[];
+  source: string;
+};
+
+export type Earnings = {
+  fiscal: string | null;
+  reported: string | null;
+  eps: number;
+  consensus: number | null;
+  surprise_pct: number | null;
+};
+
+export type Sentiment = {
+  score: number | null;
+  n: number;
+  today: number;
+  window: string;
+  label: string;
+  note: string;
+};
+
+export type NewsItem = {
+  id: string;
+  title: string;
+  url: string;
+  source: string;
+  published: string;
+  tags: string[];
+  tone: "positive" | "negative" | "neutral";
+  kind: "news" | "filing";
+};
+
+export type Point = { time: string | number; value: number };
+export type Bar = {
+  time: string | number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+};
+
+export type ChartPayload = {
+  range: string;
+  mode: "daily" | "intraday";
+  bars: Bar[];
+  ema21: Point[];
+  markers?: { time: string; side: string; reason: string; engine?: string }[];
+  sma50: Point[];
+  sma200: Point[];
+  regression: Point[];
+  support: Point[];
+  resistance: Point[];
+  vwap: Point[];
+  signal_markers?: { time: string; buy: number; sell: number }[];
+};
+
+export type FactorLink = {
+  beta: number;
+  corr: number;
+  n: number;
+};
+
+export type FactorCard = {
+  name: string;
+  symbol: string;
+  nasdaq63: FactorLink | null;
+  nasdaq252: FactorLink | null;
+  yield63: FactorLink | null;
+  yield252: FactorLink | null;
+  yield_change_21: number | null;
+  yield_last: number | null;
+};
+
+export type Dashboard = {
+  updated_at: string;
+  warnings: string[];
+  desk: "mstr" | "tsla";
+  quote: Quote;
+  treasury: Treasury | null;
+  factor: FactorCard | null;
+  model: Model | null;
+  street: Street | null;
+  earnings: Earnings | null;
+  story: { m1: string[]; q1: string[] };
+  news: NewsItem[];
+  sentiment: Sentiment;
+  chart: ChartPayload | null;
+  assumptions: string[];
+  btc_fallback: number | null;
+};
+
+export type RangeKey = "1D" | "5D" | "1M" | "6M" | "1Y" | "5Y" | "10Y";
+export type HorizonKey = "m1" | "q1";
+export type Layers = { trend: boolean; ma: boolean; targets: boolean; parity: boolean; signals: boolean };
+
+export type TradeStats = {
+  trades: number; win_rate: number | null; expectancy_r: number | null;
+  profit_factor: number | null; net_return: number; max_drawdown: number;
+  exposure: number; buy_hold_return: number | null; from: string | null; to: string | null;
+};
+export type Level = { price: number; pct: number; atr: number } | null;
+export type MarketStatus = {
+  as_of: string; close: number; atr14: number; adx14: number; regime: string;
+  vs_ema21: { price: number; atr: number; above: boolean };
+  vs_ema50: { price: number; atr: number; above: boolean };
+  vs_sma200: { price: number; atr: number; above: boolean } | null;
+  support: Level; resistance: Level; pivot_lookback_sessions: number;
+  range_position: number; range_window: number; range_low: number; range_high: number;
+  year_high_pct: number; year_low_pct: number;
+  gates: { name: string; ok: boolean }[]; gates_passed: number; caveat: string;
+};
+export type Swing = {
+  status?: MarketStatus | null;
+  label: string; as_of: string; mode: string; action_if_flat: string; action_if_long: string;
+  reasons: string[]; event_calendar: string; evidence: string;
+  plan: { reference: number; stop: number; target: number; rr: number; min_open: number; max_open: number } | null;
+  metrics: { atr14: number | null; adx14: number | null; rsi14: number | null;
+    relative_volume: number | null; market_ok: boolean | null };
+  config: { risk_fraction: number; max_allocation: number; cost_bps: number; min_rr: number };
+  stats: TradeStats; recent: TradeStats;
+  paper_position: { entry_date: string; stop: number; target: number } | null;
+  paper_pending_exit: string | null;
+};
+export type SwingForecast = {
+  sessions: number; price: number; selected: string; low: number | null; high: number | null;
+  measured_coverage: number | null; coverage_n: number;
+  evaluation: Record<string, { mape: number | null; n: number; direction_accuracy: number | null }>;
+};
+
+export type RiderStats = { trades: number; win_rate: number | null; mean_return: number | null; median_return: number | null;
+  profit_factor: number | null; total_return: number; cagr: number; max_drawdown: number; exposure: number;
+  buy_hold: number; from: string; to: string };
+export type Rider = {
+  label: string; as_of: string; now: string; breakout_level: number; stats: RiderStats;
+  position: { entry_date: string; entry: number; stop: number; init_stop: number } | null;
+  recent_trades: { entry_date: string; exit_date: string; return: number; reason: string; bars_held: number }[];
+  config: { lookback: number; trail_atr: number; max_chase_atr: number; cost_bps: number }; caveat: string;
+};
+
+export type SignalEvidenceSide = {
+  n: number; edge: number | null; ci95: [number, number] | null; hit: number | null; p_bh: number | null;
+  verdict: string | null; per_year: number; holdout_time_edge: number | null; holdout_ticker_edge: number | null;
+};
+export type SignalRow = {
+  id: string; name: string; family: string; buy_rule: string; sell_rule: string;
+  state: "buy" | "sell" | "none"; fired_today: "buy" | "sell" | null; age: number | null; ttl: number;
+  buys_1y: number; sells_1y: number;
+  evidence: { buy: SignalEvidenceSide; sell: SignalEvidenceSide;
+    trades: { n: number; mean_r: number | null; win_rate: number | null; null_median: number | null; p_vs_null: number | null };
+    confirm?: { trades: number; mean_r: number; null_median: number; p: number } | null } | null;
+};
+export type SignalFire = { date: string; id: string; name: string; side: "BUY" | "SELL"; close: number; atr14: number };
+export type TapeEvidence = {
+  rule_version: string; stale: boolean; universe: number; input_sha256: string; confirmed: boolean;
+  agreement: { monotonic: boolean; bands: Record<string, number | null>; spread: number | null };
+  confirmation: { tickers: number; trend: { estimate: number; ci95: [number, number]; p: number };
+    sell: { estimate: number; ci95: [number, number]; p: number }; agreement_monotone: boolean } | null;
+};
+export type SignalTape = {
+  as_of: string; rule_version: string; rows: SignalRow[]; recent_fires: SignalFire[];
+  active_buys: number; active_sells: number; total: number; blocked?: boolean;
+  agreement: { score: number; label: string; families: Record<string, number> };
+  generic_plan: { reference: number; atr14: number; stop: number; target: number; risk_pct: number; rule: string };
+  evidence: TapeEvidence | null; note: string; journal?: { logged: number; restated: number };
+};
+export type Reconciliation = {
+  calls: { source: string; call: string; direction: number }[]; disagree: boolean; note: string;
+};
+export type JournalView = {
+  fires: { as_of: string; signal_id: string; side: string; close: number; rule_version: string; input_sha: string;
+    logged_at: number; forward: Record<string, number> }[];
+  sessions_logged: number; first: string | null; last: string | null; restatements: number; note: string;
+};

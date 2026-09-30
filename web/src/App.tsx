@@ -1,0 +1,811 @@
+import { useEffect, useMemo, useState } from "react";
+import { SwingPanel, RiderPanel } from "./SwingPanel";
+import { ChartPane } from "./ChartPane";
+import { ago, analogue, betaPrice, cls, compactUsd, num, pct, prettyDay, px, sessionLabel } from "./format";
+import { SignalsPanel } from "./SignalsPanel";
+import type { ChartPayload, Dashboard, FactorCard, HorizonKey, Layers, Likely, NewsItem, Quote, RangeKey, Sentiment } from "./types";
+
+type Desk = "mstr" | "tsla";
+
+const RANGES: RangeKey[] = ["1D", "5D", "1M", "6M", "1Y", "5Y", "10Y"];
+const FILTERS = [
+  ["all", "All"],
+  ["treasury", "Treasury"],
+  ["capital", "Capital"],
+  ["earnings", "Earnings"],
+  ["analyst", "Analyst"],
+  ["macro", "Macro"],
+  ["filing", "Filings"],
+] as const;
+
+const RETURNS: [string, string][] = [
+  ["5", "1 week"],
+  ["21", "1 month"],
+  ["63", "1 quarter"],
+  ["126", "6 months"],
+  ["252", "1 year"],
+  ["756", "3 years"],
+  ["1260", "5 years"],
+];
+
+function initialDesk(): Desk {
+  return new URLSearchParams(window.location.search).get("desk") === "tsla" ? "tsla" : "mstr";
+}
+
+function DeskSwitch({ desk, onPick }: { desk: Desk; onPick: (next: Desk) => void }) {
+  return (
+    <div className="desk-switch" role="group" aria-label="Desk">
+      <button type="button" aria-pressed={desk === "mstr"} onClick={() => onPick("mstr")}>MSTR</button>
+      <button type="button" aria-pressed={desk === "tsla"} onClick={() => onPick("tsla")}>TSLA</button>
+    </div>
+  );
+}
+
+export function App() {
+  const [desk, setDesk] = useState<Desk>(initialDesk);
+  const [dash, setDash] = useState<Dashboard | null>(null);
+  const [quote, setQuote] = useState<Quote | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [live, setLive] = useState(false);
+  const [range, setRange] = useState<RangeKey>("1Y");
+  const [chart, setChart] = useState<ChartPayload | null>(null);
+  const [chartError, setChartError] = useState<string | null>(null);
+  const [horizon, setHorizon] = useState<HorizonKey>("m1");
+  const [shock, setShock] = useState(0);
+  const [shockSpan, setShockSpan] = useState<"h21" | "h63">("h21");
+  const [filter, setFilter] = useState<(typeof FILTERS)[number][0]>("all");
+  const [expanded, setExpanded] = useState(false);
+  const [layers, setLayers] = useState<Layers>({ trend: true, ma: true, targets: true, parity: true, signals: true });
+
+  function chooseDesk(next: Desk) {
+    if (next === desk) return;
+    setDesk(next);
+    setDash(null);
+    setQuote(null);
+    setChart(null);
+    setError(null);
+    setShock(0);
+    setFilter("all");
+    const url = new URL(window.location.href);
+    if (next === "mstr") url.searchParams.delete("desk");
+    else url.searchParams.set("desk", next);
+    window.history.replaceState({}, "", url);
+  }
+
+  useEffect(() => {
+    let stream: EventSource | null = null;
+    let stopped = false;
+    (async () => {
+      try {
+        const response = await fetch(`/api/dashboard?desk=${desk}`);
+        if (!response.ok) {
+          const body = await response.json().catch(() => ({ detail: "The desk didn't load." }));
+          throw new Error(body.detail || "The desk didn't load.");
+        }
+        const data = (await response.json()) as Dashboard;
+        if (stopped) return;
+        setDash(data);
+        setQuote(data.quote);
+        setError(null);
+      } catch (err) {
+        if (!stopped) setError(err instanceof Error ? err.message : "The desk didn't load.");
+        return;
+      }
+      stream = new EventSource(`/api/stream?desk=${desk}`);
+      stream.onopen = () => setLive(true);
+      stream.onerror = () => setLive(false);
+      stream.addEventListener("quote", (event) => {
+        const next = JSON.parse((event as MessageEvent).data) as Quote;
+        setQuote((prev) => (!prev || next.fetched_at >= prev.fetched_at ? { ...prev, ...next } : prev));
+        setProblem(null);
+      });
+      stream.addEventListener("dashboard", (event) => {
+        const data = JSON.parse((event as MessageEvent).data) as Dashboard;
+        setDash(data);
+        setQuote((prev) => (!prev || data.quote.fetched_at >= prev.fetched_at ? data.quote : prev));
+      });
+      stream.addEventListener("news", (event) => {
+        const data = JSON.parse((event as MessageEvent).data) as { news: NewsItem[] };
+        setDash((prev) => (prev ? { ...prev, news: data.news } : prev));
+      });
+      stream.addEventListener("problem", (event) => {
+        const data = JSON.parse((event as MessageEvent).data) as { message: string };
+        setProblem(data.message);
+      });
+    })();
+    return () => {
+      stopped = true;
+      stream?.close();
+    };
+  }, [desk]);
+
+  useEffect(() => {
+    if (!quote) return;
+    document.title = `${desk === "tsla" ? "TSLA" : "MSTR"} ${quote.mark.toFixed(2)} — KEEL`;
+  }, [quote?.mark, desk]);
+
+  useEffect(() => {
+    if (range === "1Y" && dash?.chart?.range === "1Y") {
+      setChart(dash.chart);
+      setChartError(null);
+      return;
+    }
+    if (!dash) return;
+    let cancel = false;
+    const load = async () => {
+      try {
+        const response = await fetch(`/api/chart?range=${range}&desk=${desk}`);
+        if (!response.ok) throw new Error(`The ${range} chart didn't load.`);
+        const data = (await response.json()) as ChartPayload;
+        if (!cancel) {
+          setChart(data);
+          setChartError(null);
+        }
+      } catch (err) {
+        if (!cancel) setChartError(err instanceof Error ? err.message : "The chart didn't load.");
+      }
+    };
+    load();
+    const timer = range === "1D" || range === "5D" ? window.setInterval(load, 20000) : undefined;
+    return () => {
+      cancel = true;
+      if (timer) window.clearInterval(timer);
+    };
+  }, [range, dash?.updated_at, desk]);
+
+  const tsla = desk === "tsla";
+  const mark = quote?.mark ?? 0;
+  const btcLast = quote?.legs?.btc?.last ?? dash?.btc_fallback ?? null;
+  const treasury = dash?.treasury ?? null;
+  const btcValue = treasury && btcLast ? treasury.btc * btcLast : null;
+  const parity = btcValue && treasury ? btcValue / treasury.shares : null;
+  const mnav = parity ? mark / parity : null;
+  const pnl = btcValue != null && treasury?.cost_usd != null ? btcValue - treasury.cost_usd : null;
+  const model = dash?.model ?? null;
+  const target = model?.targets[horizon] ?? null;
+  const upside = target && mark ? target.base / mark - 1 : null;
+  const sigma = horizon === "m1" ? model?.levels.one_sigma_21 : model?.levels.one_sigma_63;
+
+  const shockDecimal = shock / 100;
+  const paths = model?.paths[shockSpan] ?? [];
+  const history = useMemo(() => analogue(paths, shockDecimal), [paths, shockDecimal]);
+  const beta = model?.beta.s63?.beta ?? null;
+  const mapped = beta != null && mark ? betaPrice(mark, beta, shockDecimal) : null;
+  const historyPrice = history && mark ? mark * (1 + history.med) : null;
+
+  const filters = FILTERS.filter(([id]) => tsla ? id !== "treasury" : true);
+  const news = useMemo(() => {
+    const rows = dash?.news ?? [];
+    return rows.filter((item) => {
+      if (filter === "all") return true;
+      if (filter === "filing") return item.kind === "filing";
+      return item.tags.includes(filter);
+    });
+  }, [dash?.news, filter]);
+
+  if (error) {
+    return (
+      <main className="boot">
+        <p className="mark">KEEL</p>
+        <DeskSwitch desk={desk} onPick={chooseDesk} />
+        <h1>The tape didn't come up.</h1>
+        <p>{error}</p>
+        <button type="button" onClick={() => window.location.reload()}>
+          Try again
+        </button>
+      </main>
+    );
+  }
+  if (!dash || !quote) {
+    return (
+      <main className="boot">
+        <p className="mark">KEEL</p>
+        <DeskSwitch desk={desk} onPick={chooseDesk} />
+        <h1>Pulling the tape.</h1>
+        <p>
+          {tsla
+            ? "Nasdaq for the daily history, CNBC for the live quote, the SEC for filings, Google News for the headlines."
+            : "Nasdaq for the daily history, CNBC for the live quote, the SEC for the bitcoin treasury, Google News for the headlines."}
+        </p>
+      </main>
+    );
+  }
+
+  const extended = quote.session === "POST_MKT" || quote.session === "PRE_MKT";
+  const shownChange = extended && quote.extended ? quote.extended.change_pct : quote.change_pct;
+  const shownPoints = extended && quote.extended ? quote.extended.change : quote.change;
+
+  return (
+    <div className="page">
+      <header className="topbar">
+        <div className="brand">
+          <p className="mark">KEEL</p>
+          <DeskSwitch desk={desk} onPick={chooseDesk} />
+        </div>
+        <div className="quote-block">
+          <div className="quote-name">
+            <strong>{quote.name}</strong>
+            <span>{tsla ? "TSLA" : "MSTR"}</span>
+          </div>
+          <div className="quote-px">
+            <b>{px(quote.mark)}</b>
+            <em className={cls(shownChange)}>
+              {shownPoints == null ? "—" : `${shownPoints > 0 ? "+" : ""}${num(shownPoints, 2)}`}
+              <span>{pct(shownChange)}</span>
+            </em>
+          </div>
+          <p className="quote-meta">
+            {sessionLabel(quote.session)}
+            {quote.as_of ? ` · ${quote.as_of}` : ""}
+            {extended && (
+              <>
+                {" "}
+                · session close {px(quote.last)} <span className={cls(quote.change_pct)}>{pct(quote.change_pct)}</span>
+              </>
+            )}
+          </p>
+        </div>
+        <div className="topline">
+          {tsla ? (
+            <>
+              <Stat k="QQQ" v={quote.legs.qqq ? px(quote.legs.qqq.last) : "—"} d={pct(quote.legs.qqq?.change_pct)} c={cls(quote.legs.qqq?.change_pct)} />
+              <Stat
+                k="Nasdaq beta"
+                v={model?.beta.s63 ? model.beta.s63.beta.toFixed(2) : "—"}
+                d={model?.beta.s63 ? `63 sessions, corr ${model.beta.s63.corr.toFixed(2)}` : "waiting on history"}
+              />
+            </>
+          ) : (
+            <>
+              <Stat k="Bitcoin" v={btcLast ? px(btcLast, 0) : "—"} d={pct(quote.legs.btc?.change_pct)} c={cls(quote.legs.btc?.change_pct)} />
+              <Stat k="Gross multiple" v={mnav == null ? "—" : `${mnav.toFixed(2)}×`} d={parity ? `parity ${px(parity)}` : "holdings pending"} />
+            </>
+          )}
+          <Stat k="Regime" v={model?.regime.label ?? "—"} d={model?.regime.score == null ? "macro incomplete" : `score ${model.regime.score.toFixed(2)}`} />
+          <Stat k="Swing signal" v={model?.swing?.label ?? "—"} d={model?.swing ? `Paper · close ${model.swing.as_of}` : "waiting on history"} c={stanceClass(model?.swing?.label)} />
+          <Stat k="Signal tape" v={model?.signals ? `${model.signals.active_buys}▲ ${model.signals.active_sells}▼` : "—"} d={model?.reconciliation?.disagree ? "methods disagree" : model?.signals?.evidence?.confirmed ? "trend family confirmed" : "no confirmed edge"} c={model?.reconciliation?.disagree ? "down" : undefined} />
+          <p className={live ? "live on" : "live"}>
+            <i />
+            {live ? "Connected" : "Reconnecting"}
+          </p>
+        </div>
+      </header>
+
+      {(dash.warnings.length > 0 || problem) && (
+        <div className="warnings">
+          {problem && <p>{problem}</p>}
+          {dash.warnings.map((warning) => (
+            <p key={warning}>{warning}</p>
+          ))}
+        </div>
+      )}
+
+      <div className="desk">
+        <section className="card chart-card">
+          <div className="card-head">
+            <div className="seg" role="group" aria-label="Chart range">
+              {RANGES.map((item) => (
+                <button key={item} type="button" aria-pressed={range === item} onClick={() => setRange(item)}>
+                  {item}
+                </button>
+              ))}
+            </div>
+            <div className="layers">
+              <Layer on={layers.trend} label="Trendlines" swatch="#e4b15a" disabled={chart?.mode === "intraday"} click={() => setLayers({ ...layers, trend: !layers.trend })} />
+              <Layer on={layers.ma} label="Averages" swatch="#b7d18c" disabled={chart?.mode === "intraday"} click={() => setLayers({ ...layers, ma: !layers.ma })} />
+              <Layer on={layers.signals} label="Signals" swatch="#8fd3ff" disabled={chart?.mode === "intraday"} click={() => setLayers({ ...layers, signals: !layers.signals })} />
+              <Layer on={layers.targets} label="Band" swatch="#f0d7a4" click={() => setLayers({ ...layers, targets: !layers.targets })} />
+              {!tsla && <Layer on={layers.parity} label="Parity" swatch="#b7d18c" click={() => setLayers({ ...layers, parity: !layers.parity })} />}
+            </div>
+          </div>
+          {chart?.mode === "daily" && layers.trend && model?.trend.week_pct != null && (
+            <p className="chart-note">
+              63-session fitted trend {pct(model.trend.week_pct)} a week
+              {model.trend.reg_r2 != null ? ` · R² ${model.trend.reg_r2.toFixed(2)}` : ""}
+              {model.trend.support_touches != null ? ` · support ${model.trend.support_touches} touches` : ""}
+              {model.trend.resistance_touches != null ? ` · resistance ${model.trend.resistance_touches} touches` : ""}
+              {" · current fit redraws; EMA21 is causal · arrows are paper fills · blue marks = 3+ signals on one day"}
+              {(chart.range === "5Y" || chart.range === "10Y") && " · log scale"}
+            </p>
+          )}
+          {chart?.mode === "intraday" && <p className="chart-note">Session VWAP. Trendlines are fit on the daily bars.</p>}
+          {chartError && <p className="chart-note warn">{chartError}</p>}
+          <ChartPane payload={chart} horizon={horizon} target={target} parity={tsla ? null : parity} layers={layers} />
+          <p className="chart-credit">
+            <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer">Charts by TradingView</a>
+          </p>
+        </section>
+
+        <aside className="rail">
+          {model?.signals && <SignalsPanel tape={model.signals} recon={model.reconciliation} desk={tsla ? "tsla" : "mstr"} />}
+          {model?.rider && <RiderPanel r={model.rider} />}
+          {model?.swing && <SwingPanel swing={model.swing} forecasts={model.forecasts ?? []} />}
+          {model?.stance && (
+            <details className="card stance-card">
+              <summary>Exploratory monthly votes</summary>
+              <div className="card-head">
+                <h2>Monthly context</h2>
+                <p className={`stance-pill ${stanceClass(model.stance.label)}`}>{model.stance.label}</p>
+              </div>
+              <p className="readout">{model.stance.summary}</p>
+              <ul className="stance-rows">
+                {model.stance.rows.map((row) => (
+                  <li key={row.id}>
+                    <div className="stance-top">
+                      <span>{row.name}</span>
+                      <em className={stanceClass(row.vote_label)}>{row.vote_label}</em>
+                    </div>
+                    <p className="fine">{row.detail}</p>
+                  </li>
+                ))}
+              </ul>
+              <p className="fine stance-record">{model.stance.record}</p>
+            </details>
+          )}
+          <section className="card target-card">
+            <div className="card-head">
+              <h2>Legacy scenarios</h2>
+              <div className="seg" role="group" aria-label="Horizon">
+                <button type="button" aria-pressed={horizon === "m1"} onClick={() => setHorizon("m1")}>1M</button>
+                <button type="button" aria-pressed={horizon === "q1"} onClick={() => setHorizon("q1")}>1Q</button>
+              </div>
+            </div>
+            {target ? (
+              <>
+                <p className="hero">{px(target.base)}</p>
+                <p className={`hero-sub ${cls(upside)}`}>
+                  {pct(upside)} from the live mark · band {px(target.bear)} – {px(target.bull)}
+                </p>
+                {sigma != null && (
+                  <p className="fine">A one-sigma move over these {target.sessions} sessions, at the last 20-session vol, is {pct(sigma, 0)}.</p>
+                )}
+                {target.likely && <LikelyBlock likely={target.likely} sessions={target.sessions} close={quote.last} />}
+                <table className="parts">
+                  <tbody>
+                    {target.parts.map((part) => (
+                      <tr key={part.name} title={part.detail}>
+                        <th>{part.name}</th>
+                        <td>{px(part.base)}</td>
+                        <td className="faint">{Math.round(part.weight * 100)}%</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {target.notes.length > 0 && (
+                  <ul className="notes">
+                    {target.notes.map((note) => (
+                      <li key={note}>{note}</li>
+                    ))}
+                  </ul>
+                )}
+                <div className="story">
+                  {(dash.story[horizon] || []).map((line) => (
+                    <p key={line}>{line}</p>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <p className="fine">The model needs the daily history before it can print a band.</p>
+            )}
+            {dash.street && (
+              <div className="street">
+                <div className="street-row">
+                  <div>
+                    <p className="k">Street mean</p>
+                    <p className="street-px">{px(dash.street.mean)}</p>
+                  </div>
+                  <Spark rows={dash.street.history} />
+                </div>
+                <p className="fine">
+                  Nasdaq prints {dash.street.buy ?? "—"} buy, {dash.street.hold ?? "—"} hold, {dash.street.sell ?? "—"} sell, from {px(dash.street.low)} to {px(dash.street.high)}.
+                  {dash.street.history.length > 1 && (
+                    <> Consensus was {px(dash.street.history[0].target)} on {prettyDay(dash.street.history[0].date)}.</>
+                  )}
+                </p>
+              </div>
+            )}
+          </section>
+
+          <section className="card">
+            <div className="card-head">
+              <h2>{tsla ? "If the Nasdaq 100 moves" : "If bitcoin moves"}</h2>
+              <div className="seg">
+                <button type="button" aria-pressed={shockSpan === "h21"} onClick={() => setShockSpan("h21")}>21d</button>
+                <button type="button" aria-pressed={shockSpan === "h63"} onClick={() => setShockSpan("h63")}>63d</button>
+              </div>
+            </div>
+            <div className="shock-read">
+              <b className={cls(shock)}>{shock > 0 ? "+" : ""}{shock}%</b>
+              <span>{tsla ? "Nasdaq 100 from here" : "bitcoin from here"}</span>
+            </div>
+            <input
+              className="slider"
+              type="range"
+              min={-40}
+              max={40}
+              step={1}
+              value={shock}
+              aria-label={tsla ? "Nasdaq 100 move assumption" : "Bitcoin move assumption"}
+              onChange={(event) => setShock(Number(event.target.value))}
+            />
+            <div className="presets">
+              {[-20, -10, 0, 10, 20, 40].map((value) => (
+                <button key={value} type="button" aria-pressed={shock === value} onClick={() => setShock(value)}>
+                  {value > 0 ? `+${value}` : value}
+                </button>
+              ))}
+            </div>
+            <div className="shock-grid">
+              <div>
+                <p className="k">History</p>
+                <p className="shock-px">{historyPrice == null ? "—" : px(historyPrice)}</p>
+                <p className="fine">
+                  {history
+                    ? `${history.tight ? "Matched" : "Nearest"} ${history.n} stretches · ${pct(history.p10)} to ${pct(history.p90)}`
+                    : "Waiting on paired history."}
+                </p>
+              </div>
+              <div>
+                <p className="k">Beta {beta == null ? "" : beta.toFixed(2)}</p>
+                <p className="shock-px">{mapped == null ? "—" : px(mapped)}</p>
+                <p className="fine">Arithmetic-return shock through the 63-session beta, with zero alpha. This sensitivity map is not a horizon forecast; the beta is held fixed.</p>
+              </div>
+            </div>
+          </section>
+
+          {tsla ? <FactorPanel factor={dash.factor} /> : (
+          <section className="card">
+            <div className="card-head">
+              <h2>Treasury</h2>
+              {treasury?.filing_url && (
+                <a href={treasury.filing_url} target="_blank" rel="noreferrer">8-K</a>
+              )}
+            </div>
+            {treasury ? (
+              <>
+                <p className="hero small">{num(treasury.btc)} <span>BTC</span></p>
+                <p className="fine">
+                  {treasury.as_of ? `As of ${prettyDay(treasury.as_of)}` : treasury.source} · {pct(treasury.supply_pct, 2)} of 21 million
+                  {treasury.period_btc ? ` · last filing bought ${num(treasury.period_btc)} at ${px(treasury.period_avg, 0)}` : ""}
+                </p>
+                <div className="meter" aria-hidden>
+                  <span style={{ width: `${Math.min(100, treasury.supply_pct * 100 * 8)}%` }} />
+                </div>
+                <dl className="facts">
+                  <div><dt>Bitcoin value</dt><dd>{compactUsd(btcValue)}</dd></div>
+                  <div><dt>Cost basis</dt><dd>{compactUsd(treasury.cost_usd)}</dd></div>
+                  <div><dt>Unrealized</dt><dd className={cls(pnl)}>{compactUsd(pnl)}</dd></div>
+                  <div><dt>Average cost</dt><dd>{px(treasury.avg_cost, 0)}</dd></div>
+                  <div><dt>USD reserve</dt><dd>{compactUsd(treasury.usd_reserve)}</dd></div>
+                  <div><dt>USD cash</dt><dd>{compactUsd(treasury.usd_cash)}</dd></div>
+                  <div><dt>BTC per share</dt><dd>{treasury.shares ? (treasury.btc / treasury.shares).toFixed(5) : "—"}</dd></div>
+                  <div><dt>Price in BTC</dt><dd>{btcLast ? (mark / btcLast).toFixed(5) : "—"}</dd></div>
+                </dl>
+                <p className="fine">Gross parity ignores debt and preferred stock and is not official mNAV. Basic shares: {num(treasury.shares / 1e6, 2)}M.</p>
+                {treasury.share_count_note && <p className="fine">{treasury.share_count_note}</p>}
+                {treasury.coingecko_mnav != null && (
+                  <p className="fine">CoinGecko publishes its own mNAV at {treasury.coingecko_mnav.toFixed(2)}×.</p>
+                )}
+              </>
+            ) : (
+              <p className="fine">Holdings show up once an 8-K or CoinGecko answers.</p>
+            )}
+          </section>
+          )}
+        </aside>
+
+        <section className="card context">
+          <h2>Tape and macro</h2>
+          <div className="macro">
+            {!tsla && <Macro label="Bitcoin" leg={quote.legs.btc} signal={signalText(model, "btc")} />}
+            <Macro label="QQQ" leg={quote.legs.qqq} signal={signalText(model, "qqq")} />
+            <Macro label="VIX" leg={quote.legs.vix} signal={signalText(model, "vix")} plain />
+            <Macro label="Dollar" leg={quote.legs.dxy} signal={signalText(model, "dxy")} plain />
+            <Macro label="10-year" leg={quote.legs.us10y} signal={signalText(model, "us10y")} yield />
+          </div>
+          {model && <p className="story-line">{model.regime.sentence}</p>}
+          <div className="split">
+            <div>
+              <h3>History</h3>
+              <dl className="facts">
+                {RETURNS.map(([key, label]) => (
+                  <div key={key}>
+                    <dt>{label}</dt>
+                    <dd className={cls(model?.returns[key])}>{pct(model?.returns[key])}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+            <div>
+              <h3>Levels</h3>
+              <dl className="facts">
+                <Level label="50-session" price={model?.levels.sma50} mark={mark} />
+                <Level label="200-session" price={model?.levels.sma200} mark={mark} />
+                <Level label="252-session high" price={model?.levels.high252} mark={mark} when={model?.levels.high252_date} />
+                <Level label="252-session low" price={model?.levels.low252} mark={mark} when={model?.levels.low252_date} />
+                <Level label="Last swing high" price={model?.levels.swing_high} mark={mark} />
+                <Level label="Last swing low" price={model?.levels.swing_low} mark={mark} />
+              </dl>
+            </div>
+          </div>
+          <dl className="facts thirds">
+            <div><dt>RSI 14</dt><dd>{model?.levels.rsi14 ?? "—"}</dd></div>
+            <div><dt>Vol 20d</dt><dd>{model?.levels.vol20 == null ? "—" : pct(model.levels.vol20, 0)}</dd></div>
+            <div><dt>Vol 60d</dt><dd>{model?.levels.vol60 == null ? "—" : pct(model.levels.vol60, 0)}</dd></div>
+            <div><dt>Drawdown 1y</dt><dd className="down">{pct(model?.levels.dd252)}</dd></div>
+            <div><dt>Drawdown 3y</dt><dd className="down">{pct(model?.levels.dd756)}</dd></div>
+            <div><dt>Volume vs 60d</dt><dd>{model?.levels.volume_ratio == null ? "—" : `${model.levels.volume_ratio.toFixed(2)}×`}</dd></div>
+            <div><dt>{tsla ? "QQQ beta 63d" : "Beta 63d"}</dt><dd>{model?.beta.s63 ? model.beta.s63.beta.toFixed(2) : "—"}</dd></div>
+            <div><dt>{tsla ? "QQQ corr 63d" : "Corr 63d"}</dt><dd>{model?.beta.s63 ? model.beta.s63.corr.toFixed(2) : "—"}</dd></div>
+            <div><dt>{tsla ? "QQQ beta 1y" : "Beta 1y"}</dt><dd>{model?.beta.s252 ? model.beta.s252.beta.toFixed(2) : "—"}</dd></div>
+            <div><dt>Equity beta</dt><dd>{quote.equity_beta == null ? "—" : quote.equity_beta.toFixed(2)}</dd></div>
+            <div><dt>Market cap</dt><dd>{compactUsd(quote.market_cap)}</dd></div>
+            <div><dt>Volume</dt><dd>{quote.volume == null ? "—" : compactUsd(quote.volume).replace("$", "")}</dd></div>
+          </dl>
+          {dash.earnings && (
+            <p className="fine">
+              Reported EPS for {dash.earnings.fiscal} was {px(dash.earnings.eps)} versus a {px(dash.earnings.consensus)} consensus
+              {dash.earnings.surprise_pct != null ? ` (${pct(dash.earnings.surprise_pct, 0)})` : ""}, on {dash.earnings.reported}.
+              {!tsla && " Strategy's EPS swings with bitcoin accounting."}
+            </p>
+          )}
+          <details className="read">
+            <summary>How to read the band</summary>
+            <ul>
+              {dash.assumptions.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </details>
+        </section>
+
+        <section className="card news">
+          <div className="card-head">
+            <h2>Sentiment</h2>
+            <span className={dash.sentiment.label === "Negative" ? "down" : dash.sentiment.label === "Positive" ? "up" : "faint"}>
+              {dash.sentiment.label}
+            </span>
+          </div>
+          <Spectrum sentiment={dash.sentiment} />
+          <p className="fine">{dash.sentiment.note}</p>
+          <div className="card-head">
+            <h2>News</h2>
+            <span className="faint">{news.length}</span>
+          </div>
+          <div className="chips" role="group" aria-label="News filter">
+            {filters.map(([id, label]) => (
+              <button key={id} type="button" aria-pressed={filter === id} onClick={() => { setFilter(id); setExpanded(false); }}>
+                {label}
+              </button>
+            ))}
+          </div>
+          <ul className="tape">
+            {(expanded ? news : news.slice(0, 8)).map((item) => (
+              <li key={item.id}>
+                <a href={item.url} target="_blank" rel="noreferrer">
+                  <span className={`tone ${item.tone}`} aria-hidden />
+                  <span className="tape-body">
+                    <span className="tape-title">{item.title}</span>
+                    <span className="tape-meta">
+                      {item.source} · {ago(item.published)}
+                      {item.tags.slice(0, 2).map((tag) => (
+                        <em key={tag}>{tag}</em>
+                      ))}
+                    </span>
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+          {news.length === 0 && <p className="fine">Nothing in this filter.</p>}
+          {news.length > 8 && (
+            <button type="button" className="more" onClick={() => setExpanded((value) => !value)}>
+              {expanded ? "Show fewer" : `Show all ${news.length}`}
+            </button>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function Spectrum({ sentiment }: { sentiment: Sentiment }) {
+  const scaled = sentiment.score == null ? null : Math.max(-1, Math.min(1, sentiment.score / 0.5));
+  const left = scaled == null ? null : Math.min(98, Math.max(2, ((scaled + 1) / 2) * 100));
+  return (
+    <div>
+      <div className="spectrum" role="img" aria-label={sentiment.score == null ? "No sentiment score" : `Sentiment ${sentiment.score.toFixed(2)}`}>
+        <div className="spectrum-track" />
+        {left != null && <div className="spectrum-mark" style={{ left: `${left}%` }} />}
+      </div>
+      <div className="spectrum-labels">
+        <span>Negative</span>
+        <span>Mixed</span>
+        <span>Positive</span>
+      </div>
+    </div>
+  );
+}
+
+function FactorPanel({ factor }: { factor: FactorCard | null }) {
+  const link = factor?.yield252 ?? factor?.yield63 ?? null;
+  const weak = link != null && Math.abs(link.corr) < 0.25;
+  const bp = factor?.yield_change_21 == null ? null : factor.yield_change_21 * 100;
+  return (
+    <section className="card">
+      <div className="card-head">
+        <h2>Nasdaq link</h2>
+        <span className="faint">{factor?.symbol ?? "QQQ"}</span>
+      </div>
+      {factor ? (
+        <>
+          <dl className="facts">
+            <div><dt>Beta, 63 sessions</dt><dd>{factor.nasdaq63 ? factor.nasdaq63.beta.toFixed(2) : "—"}</dd></div>
+            <div><dt>Correlation, 63</dt><dd>{factor.nasdaq63 ? factor.nasdaq63.corr.toFixed(2) : "—"}</dd></div>
+            <div><dt>Beta, 252 sessions</dt><dd>{factor.nasdaq252 ? factor.nasdaq252.beta.toFixed(2) : "—"}</dd></div>
+            <div><dt>Correlation, 252</dt><dd>{factor.nasdaq252 ? factor.nasdaq252.corr.toFixed(2) : "—"}</dd></div>
+            <div><dt>10-year</dt><dd>{factor.yield_last == null ? "—" : `${factor.yield_last.toFixed(2)}%`}</dd></div>
+            <div>
+              <dt>10-year, 21 sessions</dt>
+              <dd className={bp == null ? "" : cls(bp)}>{bp == null ? "—" : `${bp > 0 ? "+" : ""}${bp.toFixed(0)} bp`}</dd>
+            </div>
+          </dl>
+          <p className="fine">
+            {link
+              ? `A one-point move in the 10-year lined up with a ${pct(link.beta)} stock move over ${link.n} sessions, correlation ${link.corr.toFixed(2)}.`
+              : "The 10-year day-to-day link is not measured on this tape, so the yield stays in the macro score."}
+            {weak ? " That day-to-day link is weak, so the yield stays in the macro score." : ""}
+          </p>
+        </>
+      ) : (
+        <p className="fine">The Nasdaq link shows up once QQQ history loads.</p>
+      )}
+    </section>
+  );
+}
+
+function share(value: number): string {
+  return `${Math.round(value * 100)}%`;
+}
+
+function LikelyBlock({ likely, sessions, close }: { likely: Likely; sessions: number; close: number | null }) {
+  const resRet = likely.resistance != null && close ? likely.resistance / close - 1 : null;
+  const hasChannel = likely.above_resistance != null && likely.inside != null && likely.below_support != null;
+  return (
+    <div className="likely">
+      <p className="k">Historical median path</p>
+      <p className="likely-px">
+        <b className={cls(likely.return)}>{pct(likely.return)}</b>
+        <span>to {px(likely.price)}</span>
+      </p>
+      <p className="fine">
+        {share(likely.near)} of {likely.n} overlapping historical stretches finished within 10% of this price. This is not a calibrated forecast probability.
+      </p>
+      {likely.resistance != null && (
+        <p className="likely-res">
+          Resistance in {sessions} sessions is {px(likely.resistance)}
+          {resRet != null && <span className={cls(resRet)}>{pct(resRet)}</span>}
+        </p>
+      )}
+      {hasChannel && (
+        <>
+          <div className="odds-bar" aria-hidden>
+            <i className="up" style={{ width: `${likely.above_resistance! * 100}%` }} />
+            <i className="mid" style={{ width: `${likely.inside! * 100}%` }} />
+            <i className="down" style={{ width: `${likely.below_support! * 100}%` }} />
+          </div>
+          <p className="fine">
+            {share(likely.above_resistance!)} finished at or above that projected resistance
+            {likely.support != null ? `, ${share(likely.inside!)} finished between ${px(likely.support)} and ${px(likely.resistance)}` : ""}
+            {likely.support != null ? `, ${share(likely.below_support!)} finished under ${px(likely.support)}` : ""}.
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
+function stanceClass(label: string | undefined): string {
+  if (label === "Buy" || label === "Buy setup") return "up";
+  if (label === "Sell" || label === "Exit / avoid") return "down";
+  return "aside";
+}
+
+function signalText(model: Dashboard["model"], id: string): string | null {
+  return model?.regime.signals.find((signal) => signal.id === id)?.text ?? null;
+}
+
+function Stat({ k, v, d, c }: { k: string; v: string; d?: string; c?: string }) {
+  return (
+    <div className="stat">
+      <p className="k">{k}</p>
+      <p className="stat-v">{v}</p>
+      {d && <p className={`fine ${c ?? ""}`}>{d}</p>}
+    </div>
+  );
+}
+
+function Layer({ on, label, swatch, click, disabled }: { on: boolean; label: string; swatch: string; click: () => void; disabled?: boolean }) {
+  return (
+    <button type="button" className="layer" aria-pressed={on} disabled={disabled} onClick={click}>
+      <i style={{ background: swatch, opacity: on && !disabled ? 1 : 0.25 }} />
+      {label}
+    </button>
+  );
+}
+
+function Macro({
+  label,
+  leg,
+  signal,
+  plain,
+  yield: isYield,
+}: {
+  label: string;
+  leg: { last: number; change: number | null; change_pct: number | null } | null;
+  signal: string | null;
+  plain?: boolean;
+  yield?: boolean;
+}) {
+  let session = "—";
+  let tone = "flat";
+  if (leg) {
+    if (isYield && leg.change != null) {
+      const bp = leg.change * 100;
+      session = `${bp > 0 ? "+" : ""}${bp.toFixed(1)} bp`;
+      tone = cls(leg.change);
+    } else if (plain && leg.change != null) {
+      session = `${leg.change > 0 ? "+" : ""}${num(leg.change, 2)}`;
+      tone = cls(leg.change);
+    } else {
+      session = pct(leg.change_pct);
+      tone = cls(leg.change_pct);
+    }
+  }
+  const last = !leg ? "—" : isYield ? `${leg.last.toFixed(3)}%` : plain ? num(leg.last, 2) : leg.last >= 1000 ? px(leg.last, 0) : px(leg.last);
+  return (
+    <div className="macro-cell">
+      <p className="k">{label}</p>
+      <p className="macro-px">{last}</p>
+      <p className={`fine ${tone}`}>{session}</p>
+      <p className="fine">{signal && signal !== "—" ? `21d ${signal}` : "21d —"}</p>
+    </div>
+  );
+}
+
+function Level({ label, price, mark, when }: { label: string; price?: number | null; mark: number; when?: string }) {
+  const gap = price && mark ? mark / price - 1 : null;
+  return (
+    <div>
+      <dt>
+        {label}
+        {when ? ` · ${prettyDay(when)}` : ""}
+      </dt>
+      <dd>
+        {px(price)} <span className={cls(gap)}>{pct(gap)}</span>
+      </dd>
+    </div>
+  );
+}
+
+function Spark({ rows }: { rows: { target: number }[] }) {
+  if (rows.length < 2) return null;
+  const values = rows.map((row) => row.target);
+  const lo = Math.min(...values);
+  const hi = Math.max(...values);
+  const w = 128;
+  const h = 36;
+  const d = values
+    .map((value, index) => {
+      const x = (index / (values.length - 1)) * w;
+      const y = h - ((value - lo) / (hi - lo || 1)) * (h - 2) - 1;
+      return `${index ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(" ");
+  return (
+    <svg className="spark" viewBox={`0 0 ${w} ${h}`} width={w} height={h} aria-hidden>
+      <path d={d} />
+    </svg>
+  );
+}

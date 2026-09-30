@@ -1,0 +1,30 @@
+{
+  "review_date": "2026-09-30",
+  "equity_source": "https://api.nasdaq.com/api/quote/{symbol}/historical",
+  "history_request": {
+    "assetclass": "stocks (MSTR/TSLA), etf (QQQ)",
+    "fromdate": "2014-01-01",
+    "todate": "2026-09-29",
+    "limit": 99999
+  },
+  "returned_equity_range": [
+    "2016-09-29",
+    "2026-09-29"
+  ],
+  "factor_fetch_status": {
+    "Binance": "HTTP 451; no live historical BTC validation",
+    "CNBC macro charts": "HTTP 403; macro history unavailable"
+  },
+  "validation": {
+    "python_tests": 37,
+    "typescript_and_production_build": "passed",
+    "dashboard_snapshot_assembly": "passed MSTR and TSLA",
+    "signal_card_server_render": "passed populated and empty plan branches",
+    "browser_visual_check": "unavailable: missing browser and failed download"
+  },
+  "notes": [
+    "Current-price snapshots are not live quotes.",
+    "Input SHA256 values and per-trade ledgers are in results.json.",
+    "All performance results are retrospective and exploratory."
+  ]
+}

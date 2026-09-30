@@ -1,0 +1,267 @@
+{
+ "hypotheses": {
+  "H1_trend_family": {
+   "estimate": 0.0010973386455942417,
+   "ci95": [
+    -0.08613032323742008,
+    0.08975585408794863
+   ],
+   "p_one_sided": 0.4815061646117961,
+   "groups": {
+    "donchian": 1096,
+    "supertrend": 965,
+    "ma_cross": 582,
+    "rs_leader": 902,
+    "high52": 690,
+    "keel_swing": 485,
+    "gap": 318
+   },
+   "unit": "R per trade over random-entry null"
+  },
+  "H2_mean_reversion": {
+   "estimate": -0.006228675312485206,
+   "ci95": [
+    -0.0536732687538351,
+    0.042420967415053856
+   ],
+   "p_one_sided": 0.586804398533822,
+   "groups": {
+    "rsi2": 1398,
+    "bollinger_rev": 1326,
+    "ibs": 3230,
+    "dip_rebound": 1361
+   },
+   "unit": "R per trade over random-entry null"
+  },
+  "H3_sell_triggers": {
+   "estimate": 0.0014725743203637077,
+   "ci95": [
+    -0.0034843544450961625,
+    0.007147079197637851
+   ],
+   "p_one_sided": 0.31889370209930024,
+   "groups": {
+    "donchian": 1788,
+    "supertrend": 1255,
+    "ema50_cross": 2213,
+    "ma_cross": 747,
+    "golden_cross": 271,
+    "adx_di": 1661,
+    "keel_swing": 2568,
+    "macd": 2782,
+    "rs_leader": 1602,
+    "high52": 371,
+    "rsi2": 3911,
+    "bollinger_rev": 1946,
+    "ibs": 5485,
+    "dip_rebound": 870,
+    "squeeze": 790,
+    "climax": 104,
+    "failed_break": 1965,
+    "gap": 456
+   },
+   "unit": "edge: below-baseline 10-session return, signed positive"
+  },
+  "H3b_buy_triggers_all": {
+   "estimate": -0.003390315357174065,
+   "ci95": [
+    -0.008008760706038537,
+    0.0012896967966165823
+   ],
+   "p_one_sided": 0.8970343218927024,
+   "groups": {
+    "donchian": 1654,
+    "supertrend": 1246,
+    "ema50_cross": 2174,
+    "ma_cross": 736,
+    "golden_cross": 267,
+    "adx_di": 1756,
+    "keel_swing": 631,
+    "macd": 2785,
+    "rs_leader": 1319,
+    "high52": 1036,
+    "rsi2": 1814,
+    "bollinger_rev": 1632,
+    "ibs": 3275,
+    "dip_rebound": 1660,
+    "squeeze": 922,
+    "climax": 109,
+    "failed_break": 1478,
+    "gap": 420
+   },
+   "unit": "edge over baseline, 10 sessions"
+  },
+  "H3c_trend_buy_triggers": {
+   "estimate": -0.0024380488570291898,
+   "ci95": [
+    -0.006875572575611421,
+    0.0020353822379890257
+   ],
+   "p_one_sided": 0.8457180939686771,
+   "groups": {
+    "donchian": 1654,
+    "supertrend": 1246,
+    "ma_cross": 736,
+    "rs_leader": 1319,
+    "high52": 1036,
+    "keel_swing": 631,
+    "gap": 420
+   },
+   "unit": "edge over baseline, 10 sessions"
+  },
+  "H4_agreement_score": {
+   "bands": {
+    "Strong buy": {
+     "n": 6684,
+     "mean_edge": -0.003355975381115494,
+     "hit": 0.4757630161579892,
+     "mean_raw": 0.004634159790088147
+    },
+    "Buy": {
+     "n": 13027,
+     "mean_edge": -0.0030553343918233063,
+     "hit": 0.47509019728256696,
+     "mean_raw": 0.004580442025139712
+    },
+    "Neutral": {
+     "n": 38828,
+     "mean_edge": -0.0010366931255880135,
+     "hit": 0.4947975687648089,
+     "mean_raw": 0.005504501502335511
+    },
+    "Sell": {
+     "n": 14381,
+     "mean_edge": 0.003686627607250448,
+     "hit": 0.5291008970168973,
+     "mean_raw": 0.008878375016029916
+    },
+    "Strong sell": {
+     "n": 8116,
+     "mean_edge": -0.00034962235933578607,
+     "hit": 0.513676688023657,
+     "mean_raw": 0.004415998065241156
+    }
+   },
+   "monotone": false,
+   "spread_strong_buy_minus_strong_sell": -0.003006353021779708
+  }
+ },
+ "tickers": [
+  "AMAT",
+  "BAC",
+  "C",
+  "COP",
+  "COST",
+  "CVX",
+  "DAL",
+  "DE",
+  "GE",
+  "GS",
+  "HD",
+  "HON",
+  "INTU",
+  "ISRG",
+  "JNJ",
+  "KO",
+  "LMT",
+  "LOW",
+  "LRCX",
+  "LULU",
+  "MCD",
+  "MRK",
+  "MS",
+  "MU",
+  "NOW",
+  "ORCL",
+  "PEP",
+  "PFE",
+  "PG",
+  "QCOM",
+  "SBUX",
+  "SLB",
+  "TXN",
+  "UNH",
+  "WFC",
+  "WMT"
+ ],
+ "null_draws": 100,
+ "per_signal": {
+  "donchian": {
+   "trades": 1096,
+   "mean_r": 0.054142443863272965,
+   "null_median": 0.06355392165892186,
+   "null_p95": 0.09712165691434324,
+   "p_vs_null": 0.6534653465346535
+  },
+  "supertrend": {
+   "trades": 965,
+   "mean_r": 0.06682608282444866,
+   "null_median": 0.08343995430943427,
+   "null_p95": 0.1400804534397624,
+   "p_vs_null": 0.6435643564356436
+  },
+  "ma_cross": {
+   "trades": 582,
+   "mean_r": 0.12251151301457183,
+   "null_median": 0.05854523189959364,
+   "null_p95": 0.14082804438558671,
+   "p_vs_null": 0.10891089108910891
+  },
+  "keel_swing": {
+   "trades": 485,
+   "mean_r": -0.0014897187358249818,
+   "null_median": 0.04126104284865033,
+   "null_p95": 0.1074494218239527,
+   "p_vs_null": 0.8514851485148515
+  },
+  "rs_leader": {
+   "trades": 902,
+   "mean_r": 0.10029850448530257,
+   "null_median": 0.05139252222233351,
+   "null_p95": 0.09870293800224467,
+   "p_vs_null": 0.039603960396039604
+  },
+  "high52": {
+   "trades": 690,
+   "mean_r": 0.01980196577187217,
+   "null_median": 0.07627048923497115,
+   "null_p95": 0.13686925780600404,
+   "p_vs_null": 0.9900990099009901
+  },
+  "rsi2": {
+   "trades": 1398,
+   "mean_r": -0.004562597688361748,
+   "null_median": 0.01646929873327934,
+   "null_p95": 0.0404393186687911,
+   "p_vs_null": 0.8811881188118812
+  },
+  "bollinger_rev": {
+   "trades": 1326,
+   "mean_r": 0.06910468056701706,
+   "null_median": 0.013133304266469173,
+   "null_p95": 0.046402961410533995,
+   "p_vs_null": 0.009900990099009901
+  },
+  "ibs": {
+   "trades": 3230,
+   "mean_r": 0.009434195101261466,
+   "null_median": -0.0009931089735816028,
+   "null_p95": 0.015016581276952093,
+   "p_vs_null": 0.15841584158415842
+  },
+  "dip_rebound": {
+   "trades": 1361,
+   "mean_r": -0.03577340517475483,
+   "null_median": 0.034508080028935885,
+   "null_p95": 0.0671739564625316,
+   "p_vs_null": 1.0
+  },
+  "gap": {
+   "trades": 318,
+   "mean_r": 0.060698247452013895,
+   "null_median": 0.040644505982592685,
+   "null_p95": 0.11689765832613021,
+   "p_vs_null": 0.33663366336633666
+  }
+ }
+}

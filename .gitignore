@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+*.pyc
+web/node_modules/
+web/dist/
+.DS_Store
+/data/
+keel_v4.zip

@@ -1,0 +1,246 @@
+{
+  "swing": {
+    "label": "Wait",
+    "as_of": "2026-09-29",
+    "mode": "Paper research \u2014 long only",
+    "action_if_flat": "Wait",
+    "action_if_long": "Manage the existing stop; do not add automatically",
+    "reasons": [
+      "Await a confirmed 20-session breakout or EMA21 pullback recovery with volume."
+    ],
+    "plan": null,
+    "metrics": {
+      "ema21": 144.13863443814182,
+      "ema50": 130.4006550367259,
+      "atr14": 8.753519077187445,
+      "adx14": 40.2639172866169,
+      "rsi14": 60.335077078919824,
+      "relative_volume": 0.680627368128198,
+      "market_ok": true
+    },
+    "config": {
+      "risk_fraction": 0.005,
+      "max_allocation": 0.25,
+      "cost_bps": 10.0,
+      "max_hold": 10,
+      "adx_min": 20.0,
+      "breakout_volume": 1.25,
+      "min_rr": 1.5,
+      "target_r": 2.0,
+      "max_gap_atr": 0.5,
+      "cooldown": 3
+    },
+    "stats": {
+      "trades": 1,
+      "win_rate": 0.0,
+      "win_rate_interval": [
+        0.0,
+        0.7934567085261071
+      ],
+      "expectancy_r": -0.19286895060319217,
+      "profit_factor": 0.0,
+      "net_return": -0.0009572243099998934,
+      "max_drawdown": -0.005270970324771973,
+      "exposure": 0.004865103936311367,
+      "buy_hold_return": 11.059450705544455,
+      "average_bars": 11.0,
+      "from": "2017-09-29",
+      "to": "2026-09-29",
+      "canceled_entries": 2,
+      "cost_bps_per_side": 10.0
+    },
+    "recent": {
+      "trades": 0,
+      "win_rate": null,
+      "win_rate_interval": null,
+      "expectancy_r": null,
+      "profit_factor": null,
+      "net_return": 0.0,
+      "max_drawdown": 0.0,
+      "exposure": 0.0,
+      "buy_hold_return": -0.5079814839799541,
+      "average_bars": null,
+      "from": "2025-09-29",
+      "to": "2026-09-29",
+      "canceled_entries": 0,
+      "cost_bps_per_side": 10.0
+    },
+    "evidence": "Insufficient recent trades",
+    "event_calendar": "Not connected \u2014 check earnings, deliveries, financing and major macro releases before any entry.",
+    "paper_position": null,
+    "paper_pending_exit": null,
+    "events": [
+      {
+        "date": "2021-11-03",
+        "side": "BUY",
+        "price": 78.23715899999999,
+        "reason": "Breakout"
+      },
+      {
+        "date": "2021-11-17",
+        "side": "SELL",
+        "price": 76.28364,
+        "reason": "Time exit at next open"
+      }
+    ],
+    "recent_trades": [
+      {
+        "entry": 78.23715899999999,
+        "entry_date": "2021-11-03",
+        "entry_i": 1283,
+        "signal_date": "2021-11-02",
+        "setup": "Breakout",
+        "units": 49,
+        "stop": 68.17659795568402,
+        "initial_stop": 68.17659795568402,
+        "target": 101.88880408863197,
+        "risk_cash": 496.30814447131127,
+        "exit_date": "2021-11-17",
+        "exit": 76.28364,
+        "reason": "Time exit at next open",
+        "pnl": -95.7224309999993,
+        "return": -0.024969196542527605,
+        "r_multiple": -0.19286895060319217,
+        "bars_held": 11
+      }
+    ]
+  },
+  "forecasts": [
+    {
+      "sessions": 5,
+      "as_of": "2026-09-29",
+      "price": 154.67,
+      "selected": "No change",
+      "low": 135.0742668598731,
+      "high": 181.58360878697704,
+      "nominal_coverage": 0.8,
+      "measured_coverage": 0.78,
+      "coverage_n": 50,
+      "evaluation": {
+        "Adaptive": {
+          "mape": 0.08698789255698175,
+          "direction_accuracy": null,
+          "directional_n": 0,
+          "n": 50
+        },
+        "No change": {
+          "mape": 0.08698789255698175,
+          "direction_accuracy": null,
+          "directional_n": 0,
+          "n": 50
+        },
+        "Original trend component": {
+          "mape": 0.1849651738747637,
+          "direction_accuracy": 0.42,
+          "directional_n": 50,
+          "n": 50
+        }
+      },
+      "evaluation_from": "2025-09-29",
+      "evaluation_to": "2026-09-28",
+      "note": "Empirical 10th\u201390th percentile forecast errors; limited and dependent history, no probability guarantee."
+    },
+    {
+      "sessions": 10,
+      "as_of": "2026-09-29",
+      "price": 154.67,
+      "selected": "No change",
+      "low": 128.68991126801075,
+      "high": 202.58851277901005,
+      "nominal_coverage": 0.8,
+      "measured_coverage": 0.72,
+      "coverage_n": 25,
+      "evaluation": {
+        "Adaptive": {
+          "mape": 0.12518948059320578,
+          "direction_accuracy": null,
+          "directional_n": 0,
+          "n": 25
+        },
+        "No change": {
+          "mape": 0.12518948059320578,
+          "direction_accuracy": null,
+          "directional_n": 0,
+          "n": 25
+        },
+        "Original trend component": {
+          "mape": 0.20889060204421944,
+          "direction_accuracy": 0.44,
+          "directional_n": 25,
+          "n": 25
+        }
+      },
+      "evaluation_from": "2025-09-29",
+      "evaluation_to": "2026-09-28",
+      "note": "Empirical 10th\u201390th percentile forecast errors; limited and dependent history, no probability guarantee."
+    },
+    {
+      "sessions": 21,
+      "as_of": "2026-09-29",
+      "price": 154.67,
+      "selected": "No change",
+      "low": 118.44253522356945,
+      "high": 208.42964739443906,
+      "nominal_coverage": 0.8,
+      "measured_coverage": 0.8181818181818182,
+      "coverage_n": 11,
+      "evaluation": {
+        "Adaptive": {
+          "mape": 0.21633953835170125,
+          "direction_accuracy": null,
+          "directional_n": 0,
+          "n": 11
+        },
+        "No change": {
+          "mape": 0.21633953835170125,
+          "direction_accuracy": null,
+          "directional_n": 0,
+          "n": 11
+        },
+        "Original trend component": {
+          "mape": 0.28535228922396527,
+          "direction_accuracy": 0.18181818181818182,
+          "directional_n": 11,
+          "n": 11
+        }
+      },
+      "evaluation_from": "2025-09-29",
+      "evaluation_to": "2026-08-31",
+      "note": "Empirical 10th\u201390th percentile forecast errors; limited and dependent history, no probability guarantee."
+    },
+    {
+      "sessions": 63,
+      "as_of": "2026-09-29",
+      "price": 154.67,
+      "selected": "No change",
+      "low": null,
+      "high": null,
+      "nominal_coverage": 0.8,
+      "measured_coverage": null,
+      "coverage_n": 0,
+      "evaluation": {
+        "Adaptive": {
+          "mape": 0.5606978899910553,
+          "direction_accuracy": null,
+          "directional_n": 0,
+          "n": 3
+        },
+        "No change": {
+          "mape": 0.5606978899910553,
+          "direction_accuracy": null,
+          "directional_n": 0,
+          "n": 3
+        },
+        "Original trend component": {
+          "mape": 0.3612451385191017,
+          "direction_accuracy": 1.0,
+          "directional_n": 3,
+          "n": 3
+        }
+      },
+      "evaluation_from": "2025-09-29",
+      "evaluation_to": "2026-07-01",
+      "note": "Empirical 10th\u201390th percentile forecast errors; limited and dependent history, no probability guarantee."
+    }
+  ]
+}

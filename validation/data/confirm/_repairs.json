@@ -1,0 +1,254 @@
+{
+ "AMAT": {
+  "repaired": [],
+  "dropped": []
+ },
+ "LRCX": {
+  "repaired": [],
+  "dropped": []
+ },
+ "MU": {
+  "repaired": [],
+  "dropped": []
+ },
+ "QCOM": {
+  "repaired": [],
+  "dropped": []
+ },
+ "TXN": {
+  "repaired": [],
+  "dropped": []
+ },
+ "ORCL": {
+  "repaired": [],
+  "dropped": []
+ },
+ "NOW": {
+  "repaired": [],
+  "dropped": []
+ },
+ "INTU": {
+  "repaired": [],
+  "dropped": []
+ },
+ "ISRG": {
+  "repaired": [],
+  "dropped": []
+ },
+ "LULU": {
+  "repaired": [],
+  "dropped": []
+ },
+ "SBUX": {
+  "repaired": [],
+  "dropped": []
+ },
+ "MCD": {
+  "repaired": [],
+  "dropped": []
+ },
+ "HD": {
+  "repaired": [],
+  "dropped": []
+ },
+ "LOW": {
+  "repaired": [],
+  "dropped": []
+ },
+ "COST": {
+  "repaired": [],
+  "dropped": []
+ },
+ "WMT": {
+  "repaired": [
+   {
+    "date": "2023-06-05",
+    "was": [
+     49.79,
+     50.4167,
+     49.88,
+     49.9333
+    ],
+    "high": 50.4167,
+    "low": 49.79
+   }
+  ],
+  "dropped": []
+ },
+ "PEP": {
+  "repaired": [],
+  "dropped": []
+ },
+ "KO": {
+  "repaired": [],
+  "dropped": []
+ },
+ "PG": {
+  "repaired": [],
+  "dropped": []
+ },
+ "JNJ": {
+  "repaired": [
+   {
+    "date": "2023-06-05",
+    "was": [
+     156.75,
+     158.64,
+     156.97,
+     158.32
+    ],
+    "high": 158.64,
+    "low": 156.75
+   }
+  ],
+  "dropped": []
+ },
+ "UNH": {
+  "repaired": [],
+  "dropped": []
+ },
+ "PFE": {
+  "repaired": [],
+  "dropped": []
+ },
+ "MRK": {
+  "repaired": [],
+  "dropped": []
+ },
+ "GS": {
+  "repaired": [],
+  "dropped": []
+ },
+ "MS": {
+  "repaired": [],
+  "dropped": []
+ },
+ "BAC": {
+  "repaired": [
+   {
+    "date": "2023-06-05",
+    "was": [
+     28.82,
+     28.71,
+     28.3,
+     28.54
+    ],
+    "high": 28.82,
+    "low": 28.3
+   }
+  ],
+  "dropped": []
+ },
+ "C": {
+  "repaired": [],
+  "dropped": []
+ },
+ "WFC": {
+  "repaired": [
+   {
+    "date": "2023-06-05",
+    "was": [
+     41.16,
+     41.0299,
+     40.44,
+     40.45
+    ],
+    "high": 41.16,
+    "low": 40.44
+   }
+  ],
+  "dropped": []
+ },
+ "CVX": {
+  "repaired": [
+   {
+    "date": "2023-06-05",
+    "was": [
+     158.45,
+     157.89,
+     155.24,
+     155.51
+    ],
+    "high": 158.45,
+    "low": 155.24
+   }
+  ],
+  "dropped": []
+ },
+ "COP": {
+  "repaired": [
+   {
+    "date": "2023-06-05",
+    "was": [
+     104.25,
+     103.57,
+     100.97,
+     102.07
+    ],
+    "high": 104.25,
+    "low": 100.97
+   }
+  ],
+  "dropped": []
+ },
+ "SLB": {
+  "repaired": [
+   {
+    "date": "2023-06-05",
+    "was": [
+     47.61,
+     47.5,
+     46.0937,
+     46.22
+    ],
+    "high": 47.61,
+    "low": 46.0937
+   }
+  ],
+  "dropped": []
+ },
+ "DE": {
+  "repaired": [
+   {
+    "date": "2023-06-05",
+    "was": [
+     371.2,
+     369.17,
+     363.15,
+     363.65
+    ],
+    "high": 371.2,
+    "low": 363.15
+   }
+  ],
+  "dropped": []
+ },
+ "GE": {
+  "repaired": [
+   {
+    "date": "2023-06-05",
+    "was": [
+     84.786,
+     84.2451,
+     83.4237,
+     83.4237
+    ],
+    "high": 84.786,
+    "low": 83.4237
+   }
+  ],
+  "dropped": []
+ },
+ "HON": {
+  "repaired": [],
+  "dropped": []
+ },
+ "LMT": {
+  "repaired": [],
+  "dropped": []
+ },
+ "DAL": {
+  "repaired": [],
+  "dropped": []
+ }
+}
