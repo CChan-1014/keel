@@ -19,7 +19,7 @@ import math
 from .engine import _rsi_series, _sma_series
 from .indicators import atr_adx, ema
 
-RULE_VERSION = "signals-1.0"
+RULE_VERSION = "signals-1.1"
 
 FAMILIES = ("Trend", "Momentum", "Mean reversion", "Volatility", "Price action")
 
@@ -275,6 +275,29 @@ def _gap(x):
     return up, dn
 
 
+def _gap_fill(x):
+    """Fade an opening gap that is still open at the close: buy a gap down, sell a gap up (target: the previous close).
+    Size and definition match ``server.gaps``: the open is at least half an ATR from the previous close."""
+    up, dn = [False] * x.n, [False] * x.n
+    for i in range(253, x.n):
+        a = x.atr[i - 1]
+        if not a:
+            continue
+        pc = x.c[i - 1]
+        if pc - x.o[i] >= 0.5 * a and x.h[i] < pc:
+            up[i] = True
+        if x.o[i] - pc >= 0.5 * a and x.l[i] > pc:
+            dn[i] = True
+    return up, dn
+
+
+def _zscore(x):
+    """Two standard deviations from the 20-day mean: buy the stretch below while above the 200-day, sell the stretch above."""
+    up = [x.bb_lo[i] is not None and x.sma200[i] is not None and x.c[i] <= x.bb_lo[i] and x.c[i] > x.sma200[i] for i in range(x.n)]
+    dn = [x.bb_up[i] is not None and x.c[i] >= x.bb_up[i] for i in range(x.n)]
+    return up, dn
+
+
 def _keel_swing(x):
     from .swing import features
     rows = features(x.bars, x.bench_pairs)
@@ -310,12 +333,16 @@ SIGNALS = (
                'Close in the bottom 15% of the day range while above the 200-day', 'Close in the top 15% of the day range', 3, 5), _ibs),
     (SignalDef('dip_rebound', 'Dip rebound / rally failure', 'Mean reversion',
                '1 ATR dip under EMA21 in an uptrend, then a close above the prior high', '1 ATR spike over EMA21 in a downtrend, then a close below the prior low', 7, 10), _dip_rebound),
+    (SignalDef('zscore', 'Stretch from the mean', 'Mean reversion',
+               'Close 2σ under the 20-day mean while above the 200-day', 'Close 2σ over the 20-day mean', 5, 7), _zscore),
     (SignalDef('squeeze', 'Volatility squeeze break', 'Volatility',
                'Bollinger width in its lowest 15% of 120 sessions, then a close above the upper band', 'Same squeeze, then a close below the lower band', 20, 20), _squeeze),
     (SignalDef('climax', 'Volume climax', 'Price action',
                'Close ≥2.5 ATR under EMA21 on ≥2× volume and in the top half of the range', 'Close ≥2.5 ATR over EMA21 on ≥2× volume and in the bottom half', 10, 10), _climax),
     (SignalDef('failed_break', 'Failed breakout / trap', 'Price action',
                'Close under the prior 20-low recovered within 3 sessions', 'Close over the prior 20-high lost within 3 sessions', 10, 10), _failed_break),
+    (SignalDef('gap_fill', 'Gap fade', 'Price action',
+               'Gap down of 0.5+ ATR still open at the close (expect a fill)', 'Gap up of 0.5+ ATR still open at the close', 5, 7), _gap_fill),
     (SignalDef('gap', 'Gap and go', 'Price action',
                'Open >0.5 ATR above the prior high, closes up, ≥1.5× volume', 'Open >0.5 ATR below the prior low, closes down, ≥1.5× volume', 10, 10), _gap),
 )
@@ -462,5 +489,7 @@ PLAIN = {
     'climax': ('Heavy-volume capitulation sell-off (possible low).', 'Heavy-volume blow-off rally (possible top).'),
     'failed_break': ('A breakdown failed and reversed up (bear trap).', 'A breakout failed and reversed down (bull trap).'),
     'gap': ('Gapped up on heavy volume and held the gain.', 'Gapped down on heavy volume and held the loss.'),
+    'gap_fill': ('Opened well below the previous close and never got back to it: a gap still open (price often revisits it, but no more than any level that far away).', 'Opened well above the previous close and never came back to it: a gap still open.'),
+    'zscore': ('Two standard deviations below its 20-day average while the long trend is up (stretched down).', 'Two standard deviations above its 20-day average (stretched up).'),
 }
 assert set(PLAIN) == {d.id for d, _ in SIGNALS}

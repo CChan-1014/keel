@@ -29,6 +29,7 @@ CONE_SESSIONS = 756
 PATH_SESSIONS = 756
 PIVOT_WING = 5
 EXTEND_DRAW = 21
+MAX_LINE_DISTANCE = 0.30   # hide trendlines more than 30% from today's close
 
 # A missing piece is dropped and these weights are renormalized.
 WEIGHTS = {"Trend": 0.30, "Trendlines": 0.15, "Bitcoin": 0.25, "History": 0.30}
@@ -543,6 +544,9 @@ def _line_points(bars, geom, start_index: int, extend: int) -> list[dict]:
     v1 = geom["intercept"] + geom["slope"] * i1
     vend = geom["intercept"] + geom["slope"] * (last + extend)
     if v1 <= 0 or vend <= 0:
+        return []
+    # A support or resistance line that is nowhere near price today says nothing useful; do not draw it.
+    if abs(vend / bars[last]["close"] - 1) > MAX_LINE_DISTANCE:
         return []
     return [
         {"time": bars[i1]["date"], "value": round(v1, 2)},

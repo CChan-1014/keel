@@ -3,11 +3,12 @@ import { SwingPanel, RiderPanel } from "./SwingPanel";
 import { ChartPane } from "./ChartPane";
 import { ago, analogue, betaPrice, cls, compactUsd, num, pct, prettyDay, px, sessionLabel } from "./format";
 import { SignalsPanel } from "./SignalsPanel";
-import { DIAL_LABEL, DIAL_ORDER, useStored } from "./dial";
+import { DIAL_LABEL } from "./dial";
 import { OutlookCard, QuartersCard, SeasonalCard } from "./OutlookPanels";
-import type { ChartPayload, Dashboard, FactorCard, HorizonKey, Layers, Likely, NewsItem, Quote, RangeKey, Sentiment } from "./types";
-
-type Desk = "mstr" | "tsla";
+import { FortuneTeller } from "./FortuneTeller";
+import { EventsCard } from "./EventsCard";
+import { PriceMapCard } from "./PriceMap";
+import type { ChartPayload, Dashboard, DeskMeta, DialName, FactorCard, HorizonKey, Layers, Likely, NewsItem, Quote, RangeKey, Sentiment } from "./types";
 
 const RANGES: RangeKey[] = ["1D", "5D", "1M", "6M", "1Y", "5Y", "10Y"];
 const FILTERS = [
@@ -30,21 +31,8 @@ const RETURNS: [string, string][] = [
   ["1260", "5 years"],
 ];
 
-function initialDesk(): Desk {
-  return new URLSearchParams(window.location.search).get("desk") === "tsla" ? "tsla" : "mstr";
-}
-
-function DeskSwitch({ desk, onPick }: { desk: Desk; onPick: (next: Desk) => void }) {
-  return (
-    <div className="desk-switch" role="group" aria-label="Desk">
-      <button type="button" aria-pressed={desk === "mstr"} onClick={() => onPick("mstr")}>MSTR</button>
-      <button type="button" aria-pressed={desk === "tsla"} onClick={() => onPick("tsla")}>TSLA</button>
-    </div>
-  );
-}
-
-export function App() {
-  const [desk, setDesk] = useState<Desk>(initialDesk);
+export function DeskPage({ deskMeta, dial, setDial }: { deskMeta: DeskMeta; dial: DialName; setDial: (d: DialName) => void }) {
+  const desk = deskMeta.id;
   const [dash, setDash] = useState<Dashboard | null>(null);
   const [quote, setQuote] = useState<Quote | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -58,23 +46,11 @@ export function App() {
   const [shockSpan, setShockSpan] = useState<"h21" | "h63">("h21");
   const [filter, setFilter] = useState<(typeof FILTERS)[number][0]>("all");
   const [expanded, setExpanded] = useState(false);
-  const [dial, setDial] = useStored("keel.dial", "balanced" as import("./types").DialName, DIAL_ORDER);
-  const [layers, setLayers] = useState<Layers>({ trend: true, ma: true, targets: false, parity: true, signals: true, range: false });
+  const [layers, setLayers] = useState<Layers>({ trend: true, ma: true, targets: false, parity: true, signals: true, range: false, atr: true, gaps: true });
 
-  function chooseDesk(next: Desk) {
-    if (next === desk) return;
-    setDesk(next);
-    setDash(null);
-    setQuote(null);
-    setChart(null);
-    setError(null);
-    setShock(0);
-    setFilter("all");
-    const url = new URL(window.location.href);
-    if (next === "mstr") url.searchParams.delete("desk");
-    else url.searchParams.set("desk", next);
-    window.history.replaceState({}, "", url);
-  }
+  const reload = () => {
+    fetch(`/api/dashboard?desk=${desk}`).then((r) => (r.ok ? r.json() : Promise.reject())).then((d: Dashboard) => setDash(d)).catch(() => undefined);
+  };
 
   useEffect(() => {
     let stream: EventSource | null = null;
@@ -125,7 +101,7 @@ export function App() {
 
   useEffect(() => {
     if (!quote) return;
-    document.title = `${desk === "tsla" ? "TSLA" : "MSTR"} ${quote.mark.toFixed(2)} — KEEL`;
+    document.title = `${deskMeta.symbol} ${quote.mark.toFixed(2)} — KEEL`;
   }, [quote?.mark, desk]);
 
   useEffect(() => {
@@ -157,7 +133,8 @@ export function App() {
     };
   }, [range, dash?.updated_at, desk]);
 
-  const tsla = desk === "tsla";
+  const nasdaq = deskMeta.kind !== "mstr";   // measured against the Nasdaq 100, not bitcoin
+  const isTesla = deskMeta.kind === "tsla";
   const mark = quote?.mark ?? 0;
   const btcLast = quote?.legs?.btc?.last ?? dash?.btc_fallback ?? null;
   const treasury = dash?.treasury ?? null;
@@ -178,7 +155,7 @@ export function App() {
   const mapped = beta != null && mark ? betaPrice(mark, beta, shockDecimal) : null;
   const historyPrice = history && mark ? mark * (1 + history.med) : null;
 
-  const filters = FILTERS.filter(([id]) => tsla ? id !== "treasury" : true);
+  const filters = FILTERS.filter(([id]) => nasdaq ? id !== "treasury" : true);
   const news = useMemo(() => {
     const rows = dash?.news ?? [];
     return rows.filter((item) => {
@@ -192,7 +169,6 @@ export function App() {
     return (
       <main className="boot">
         <p className="mark">KEEL</p>
-        <DeskSwitch desk={desk} onPick={chooseDesk} />
         <h1>The tape didn't come up.</h1>
         <p>{error}</p>
         <button type="button" onClick={() => window.location.reload()}>
@@ -205,10 +181,9 @@ export function App() {
     return (
       <main className="boot">
         <p className="mark">KEEL</p>
-        <DeskSwitch desk={desk} onPick={chooseDesk} />
         <h1>Pulling the tape.</h1>
         <p>
-          {tsla
+          {nasdaq
             ? "Nasdaq for the daily history, CNBC for the live quote, the SEC for filings, Google News for the headlines."
             : "Nasdaq for the daily history, CNBC for the live quote, the SEC for the bitcoin treasury, Google News for the headlines."}
         </p>
@@ -223,14 +198,10 @@ export function App() {
   return (
     <div className="page">
       <header className="topbar">
-        <div className="brand">
-          <p className="mark">KEEL</p>
-          <DeskSwitch desk={desk} onPick={chooseDesk} />
-        </div>
         <div className="quote-block">
           <div className="quote-name">
             <strong>{quote.name}</strong>
-            <span>{tsla ? "TSLA" : "MSTR"}</span>
+            <span>{deskMeta.symbol}</span>
           </div>
           <div className="quote-px">
             <b>{px(quote.mark)}</b>
@@ -251,7 +222,7 @@ export function App() {
           </p>
         </div>
         <div className="topline">
-          {tsla ? (
+          {nasdaq ? (
             <>
               <Stat k="QQQ" v={quote.legs.qqq ? px(quote.legs.qqq.last) : "—"} d={pct(quote.legs.qqq?.change_pct)} c={cls(quote.legs.qqq?.change_pct)} />
               <Stat
@@ -299,9 +270,11 @@ export function App() {
               <Layer on={layers.trend} label="Trendlines" swatch="#e4b15a" disabled={chart?.mode === "intraday"} click={() => setLayers({ ...layers, trend: !layers.trend })} />
               <Layer on={layers.ma} label="Averages" swatch="#b7d18c" disabled={chart?.mode === "intraday"} click={() => setLayers({ ...layers, ma: !layers.ma })} />
               <Layer on={layers.signals} label="Buy/sell signals" swatch="#c5e09a" click={() => setLayers({ ...layers, signals: !layers.signals })} />
+              <Layer on={layers.atr} label="ATR bands" swatch="#8fd3ff" disabled={chart?.mode === "intraday"} click={() => setLayers({ ...layers, atr: !layers.atr })} />
+              <Layer on={layers.gaps} label="Gaps" swatch="#e0a050" disabled={chart?.mode === "intraday"} click={() => setLayers({ ...layers, gaps: !layers.gaps })} />
               <Layer on={layers.range} label="1–2M range" swatch="#8fd3ff" disabled={chart?.mode === "intraday"} click={() => setLayers({ ...layers, range: !layers.range })} />
               <Layer on={layers.targets} label="Old model overlays" swatch="#7a7060" disabled={chart?.mode === "intraday"} click={() => setLayers({ ...layers, targets: !layers.targets })} />
-              {!tsla && <Layer on={layers.parity} label="Parity" swatch="#b7d18c" click={() => setLayers({ ...layers, parity: !layers.parity })} />}
+              {!nasdaq && <Layer on={layers.parity} label="Parity" swatch="#b7d18c" click={() => setLayers({ ...layers, parity: !layers.parity })} />}
             </div>
           </div>
           {chart?.mode === "daily" && (
@@ -313,17 +286,20 @@ export function App() {
           )}
           {chart?.mode === "intraday" && <p className="chart-note">Session VWAP (dotted). {layers.signals ? `BUY / SELL arrows are daily signals (“${DIAL_LABEL[dial]}” setting), shown at the close of the day they fired. Choose “Frequent” in the signals panel for more arrows.` : ""}</p>}
           {chartError && <p className="chart-note warn">{chartError}</p>}
-          <ChartPane payload={chart} horizon={horizon} target={target} parity={tsla ? null : parity} layers={layers} dial={dial} ranges={ranges} />
+          <ChartPane payload={chart} horizon={horizon} target={target} parity={nasdaq ? null : parity} layers={layers} dial={dial} ranges={ranges} />
           <p className="chart-credit">
             <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer">Charts by TradingView</a>
           </p>
         </section>
 
         <aside className="rail">
-          {model?.signals && <SignalsPanel tape={model.signals} recon={model.reconciliation} desk={tsla ? "tsla" : "mstr"} dial={dial} setDial={setDial} />}
-          {model && <OutlookCard forecasts={model.forecasts ?? []} seasonality={model.seasonality} events={dash.events} quarters={dash.quarters} mark={mark} tsla={tsla} />}
-          {tsla && dash.quarters && <QuartersCard q={dash.quarters} />}
-          {model?.seasonality && <SeasonalCard s={model.seasonality} name={tsla ? "TSLA" : "MSTR"} />}
+          {model?.oracle && <FortuneTeller o={model.oracle} symbol={deskMeta.symbol} />}
+          {model?.signals && <SignalsPanel tape={model.signals} recon={model.reconciliation} desk={desk} dial={dial} setDial={setDial} />}
+          {model?.pricemap && <PriceMapCard pm={model.pricemap} symbol={deskMeta.symbol} />}
+          {model?.event_impact && <EventsCard ev={model.event_impact} symbol={deskMeta.symbol} deskId={desk} onChanged={reload} />}
+          {model && <OutlookCard forecasts={model.forecasts ?? []} seasonality={model.seasonality} events={dash.events} quarters={dash.quarters} mark={mark} name={deskMeta.name} stress={model.stress} />}
+          {isTesla && dash.quarters && <QuartersCard q={dash.quarters} />}
+          {model?.seasonality && <SeasonalCard s={model.seasonality} name={deskMeta.symbol} />}
           {model?.rider && <RiderPanel r={model.rider} />}
           {model?.swing && <SwingPanel swing={model.swing} forecasts={model.forecasts ?? []} />}
           {model?.stance && (
@@ -414,7 +390,7 @@ export function App() {
 
           <section className="card">
             <div className="card-head">
-              <h2>{tsla ? "If the Nasdaq 100 moves" : "If bitcoin moves"}</h2>
+              <h2>{nasdaq ? "If the Nasdaq 100 moves" : "If bitcoin moves"}</h2>
               <div className="seg">
                 <button type="button" aria-pressed={shockSpan === "h21"} onClick={() => setShockSpan("h21")}>21d</button>
                 <button type="button" aria-pressed={shockSpan === "h63"} onClick={() => setShockSpan("h63")}>63d</button>
@@ -422,7 +398,7 @@ export function App() {
             </div>
             <div className="shock-read">
               <b className={cls(shock)}>{shock > 0 ? "+" : ""}{shock}%</b>
-              <span>{tsla ? "Nasdaq 100 from here" : "bitcoin from here"}</span>
+              <span>{nasdaq ? "Nasdaq 100 from here" : "bitcoin from here"}</span>
             </div>
             <input
               className="slider"
@@ -431,7 +407,7 @@ export function App() {
               max={40}
               step={1}
               value={shock}
-              aria-label={tsla ? "Nasdaq 100 move assumption" : "Bitcoin move assumption"}
+              aria-label={nasdaq ? "Nasdaq 100 move assumption" : "Bitcoin move assumption"}
               onChange={(event) => setShock(Number(event.target.value))}
             />
             <div className="presets">
@@ -459,7 +435,7 @@ export function App() {
             </div>
           </section>
 
-          {tsla ? <FactorPanel factor={dash.factor} /> : (
+          {nasdaq ? <FactorPanel factor={dash.factor} /> : (
           <section className="card">
             <div className="card-head">
               <h2>Treasury</h2>
@@ -503,7 +479,7 @@ export function App() {
         <section className="card context">
           <h2>Tape and macro</h2>
           <div className="macro">
-            {!tsla && <Macro label="Bitcoin" leg={quote.legs.btc} signal={signalText(model, "btc")} />}
+            {!nasdaq && <Macro label="Bitcoin" leg={quote.legs.btc} signal={signalText(model, "btc")} />}
             <Macro label="QQQ" leg={quote.legs.qqq} signal={signalText(model, "qqq")} />
             <Macro label="VIX" leg={quote.legs.vix} signal={signalText(model, "vix")} plain />
             <Macro label="Dollar" leg={quote.legs.dxy} signal={signalText(model, "dxy")} plain />
@@ -541,9 +517,9 @@ export function App() {
             <div><dt>Drawdown 1y</dt><dd className="down">{pct(model?.levels.dd252)}</dd></div>
             <div><dt>Drawdown 3y</dt><dd className="down">{pct(model?.levels.dd756)}</dd></div>
             <div><dt>Volume vs 60d</dt><dd>{model?.levels.volume_ratio == null ? "—" : `${model.levels.volume_ratio.toFixed(2)}×`}</dd></div>
-            <div><dt>{tsla ? "QQQ beta 63d" : "Beta 63d"}</dt><dd>{model?.beta.s63 ? model.beta.s63.beta.toFixed(2) : "—"}</dd></div>
-            <div><dt>{tsla ? "QQQ corr 63d" : "Corr 63d"}</dt><dd>{model?.beta.s63 ? model.beta.s63.corr.toFixed(2) : "—"}</dd></div>
-            <div><dt>{tsla ? "QQQ beta 1y" : "Beta 1y"}</dt><dd>{model?.beta.s252 ? model.beta.s252.beta.toFixed(2) : "—"}</dd></div>
+            <div><dt>{nasdaq ? "QQQ beta 63d" : "Beta 63d"}</dt><dd>{model?.beta.s63 ? model.beta.s63.beta.toFixed(2) : "—"}</dd></div>
+            <div><dt>{nasdaq ? "QQQ corr 63d" : "Corr 63d"}</dt><dd>{model?.beta.s63 ? model.beta.s63.corr.toFixed(2) : "—"}</dd></div>
+            <div><dt>{nasdaq ? "QQQ beta 1y" : "Beta 1y"}</dt><dd>{model?.beta.s252 ? model.beta.s252.beta.toFixed(2) : "—"}</dd></div>
             <div><dt>Equity beta</dt><dd>{quote.equity_beta == null ? "—" : quote.equity_beta.toFixed(2)}</dd></div>
             <div><dt>Market cap</dt><dd>{compactUsd(quote.market_cap)}</dd></div>
             <div><dt>Volume</dt><dd>{quote.volume == null ? "—" : compactUsd(quote.volume).replace("$", "")}</dd></div>
@@ -552,7 +528,7 @@ export function App() {
             <p className="fine">
               Reported EPS for {dash.earnings.fiscal} was {px(dash.earnings.eps)} versus a {px(dash.earnings.consensus)} consensus
               {dash.earnings.surprise_pct != null ? ` (${pct(dash.earnings.surprise_pct, 0)})` : ""}, on {dash.earnings.reported}.
-              {!tsla && " Strategy's EPS swings with bitcoin accounting."}
+              {!nasdaq && " Strategy's EPS swings with bitcoin accounting."}
             </p>
           )}
           <details className="read">

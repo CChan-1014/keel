@@ -4,9 +4,20 @@ A local MSTR / TSLA desk with daily context, explicit paper swing plans, and ben
 
 Read **REVIEW.md** first (v4: what was wrong, the 18-signal library, and the out-of-sample evidence), then **AUDIT.md** (v3: methodology, sources, limits). KEEL is a research and context tool. **No signal in it has a confirmed predictive edge**; the UI says so wherever signals appear.
 
+## v5: a system, not a single desk
+
+KEEL is now a small multi-ticker system. **MSTR** and **TSLA** keep their specialized panels; any other US stock or ETF can be added from the Overview and gets a generic desk (signals, outlook ranges, seasonality, events, news, fortune teller).
+
+- **Command Center** (`/`): one card per ticker with price, sparkline, the signal call, the fortune teller's reading and event risk, plus an alert feed and the next events across desks. Click a card for its desk.
+- **Alerts**: a background loop refreshes every desk (each minute around market hours, every five minutes otherwise) and raises an alert when a signal changes, the fortune teller flips, a scheduled event is days away, a stock makes an unusually large move, a new SEC filing lands, or data goes stale. Alerts appear in the bell, as toasts, as browser notifications (opt in) and, while the server runs, as macOS notifications (toggle in the Alert center). Settings: `data/settings.json`.
+- **Events and financial impact** (`server/events.py`): SEC 8-Ks are classified into earnings, Tesla delivery releases, MSTR bitcoin updates and financing; the stock's measured reaction to each is shown next to upcoming events (earnings, deliveries, Fed decisions, and events you add). The widened range for event windows is shown only as a clearly labelled stress case, because history did not show event windows to be wider.
+- **Price map** (`server/gaps.py`, `pricemap.py`, `structure_study.py`): opening gaps with their fill levels, how stretched price is from its 20-day mean, and an ATR ladder (1-3 ATR above and below, ordinary next-day reach, trailing stops, EMA21 ± 2 ATR band). Gap levels and the ATR ribbon are chart layers. Every odds figure is shown beside a control (a random level at the same distance): research found gaps and stretches are revisited about as often as any level that far away. `python -m server.structure_study` reproduces it.
+- **Fortune teller** (`server/oracle.py`): four fixed voters give a bullish / bearish reading with a BUY / HOLD / SELL word. It is for context and fun; its backtest found no edge and its live record is journaled and scored, so the screen shows how it has actually done.
+- **Your data** lives in `data/`: `watchlist.json` (extra tickers), `settings.json`, `events.json` (your own events), `alerts.sqlite`, `journal.sqlite`. Set `KEEL_DATA_DIR` to move it. None of it is committed.
+
 ## v4 at a glance
 
-- `server/signals.py`: 18 causal buy/sell signal families (trend, momentum, mean reversion, volatility, price action), about 115 buy and 150 sell triggers per ticker per year. The Signal tape panel shows each one's live state, frequency and its own measured evidence.
+- `server/signals.py`: 20 causal buy/sell signal families (trend, momentum, mean reversion, volatility, price action), about 131 buy and 173 sell triggers per ticker per year. The Signal tape panel shows each one's live state, frequency and its own measured evidence.
 - `python -m server.research` and `python -m server.confirm` reproduce the cross-universe event study, random-entry null, walk-forward gate and the pre-registered test on unseen tickers (`validation/PREREGISTERED.md`). `python -m server.fetch_universe [--confirm]` re-downloads the data.
 - Sensitivity dial (Strict / Balanced / Active) sets how often the desk calls; `validation/signal_evidence.json` records each setting's frequency and measured edge. `server/stats.py` holds the deflated Sharpe, rolling factor betas and trial ledger (`validation/trial_ledger.json`).
 - `seasonal.py`, `tesla_quarters.py`: quarter seasonality for both desks; Tesla's quarterly deliveries and financials from SEC filings; next-earnings dates for both desks. The 1–2 month outlook uses the forecast module's empirical ranges.

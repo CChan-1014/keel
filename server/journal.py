@@ -19,6 +19,8 @@ CREATE TABLE IF NOT EXISTS sessions (desk TEXT, as_of TEXT, rule_version TEXT, i
 CREATE TABLE IF NOT EXISTS fires (desk TEXT, as_of TEXT, signal_id TEXT, side TEXT, close REAL, atr14 REAL,
                                   rule_version TEXT, input_sha TEXT, logged_at REAL,
                                   PRIMARY KEY (desk, as_of, signal_id, side, rule_version));
+CREATE TABLE IF NOT EXISTS oracle (desk TEXT, as_of TEXT, score INTEGER, label TEXT, action TEXT, rule_version TEXT,
+                                   logged_at REAL, PRIMARY KEY (desk, as_of, rule_version));
 CREATE TABLE IF NOT EXISTS restatements (desk TEXT, as_of TEXT, signal_id TEXT, side TEXT, kind TEXT,
                                          rule_version TEXT, seen_at REAL);
 """
@@ -107,3 +109,40 @@ def outcomes(desk, bars, limit=200, path=None):
     return {'fires': out, 'sessions_logged': sessions[0], 'first': sessions[1], 'last': sessions[2],
             'restatements': restated,
             'note': 'Forward values are raw next-open-to-close returns, not edge over baseline; they are a record, not a verdict.'}
+
+
+def record_oracle(desk, as_of, score, label, action, rule_version, path=None, now=None):
+    """Journal the fortune teller's reading for an official, completed session. First write wins; never rewritten."""
+    db = _connect(path)
+    try:
+        with db:
+            cur = db.execute('INSERT OR IGNORE INTO oracle VALUES (?,?,?,?,?,?,?)',
+                             (desk, as_of, int(score), label, action, rule_version, now or time.time()))
+        return cur.rowcount == 1
+    finally:
+        db.close()
+
+
+def oracle_record(desk, bars, horizon=10, path=None):
+    """How the journaled readings have actually done: bullish readings scored as hits when the next-open-to-close
+    return ``horizon`` sessions later was positive, bearish when negative. HOLD readings are not scored.
+    The stock's own base rate of up periods is returned so a hit rate can be judged against it."""
+    index = {b['date']: i for i, b in enumerate(bars)}
+    db = _connect(path)
+    try:
+        rows = db.execute('SELECT as_of, score, action FROM oracle WHERE desk=? ORDER BY as_of', (desk,)).fetchall()
+    finally:
+        db.close()
+    scored = {'BUY': [], 'SELL': []}
+    for day, score, action in rows:
+        i = index.get(day)
+        if action in scored and i is not None and i + horizon < len(bars):
+            scored[action].append(bars[i + horizon]['close'] / bars[i + 1]['open'] - 1)
+    ups = [bars[j + horizon]['close'] / bars[j + 1]['open'] - 1 for j in range(max(0, len(bars) - 520), len(bars) - horizon)]
+    hits = sum(r > 0 for r in scored['BUY']) + sum(r < 0 for r in scored['SELL'])
+    n = len(scored['BUY']) + len(scored['SELL'])
+    return {'readings_logged': len(rows), 'scored': n, 'hits': hits, 'hit_rate': hits / n if n else None,
+            'buy': {'n': len(scored['BUY']), 'mean': sum(scored['BUY']) / len(scored['BUY']) if scored['BUY'] else None},
+            'sell': {'n': len(scored['SELL']), 'mean': sum(scored['SELL']) / len(scored['SELL']) if scored['SELL'] else None},
+            'base_rate_up': sum(r > 0 for r in ups) / len(ups) if ups else None, 'horizon': horizon,
+            'since': rows[0][0] if rows else None}

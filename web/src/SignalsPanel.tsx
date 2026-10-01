@@ -52,7 +52,7 @@ function VerdictCard({ tape, dial, rowById }: { tape: SignalTape; dial: DialName
       {last ? ` Last ${DIAL_LABEL[dial].toLowerCase()} signal: ${last.side.toUpperCase()} ${when(last.sessions_ago)} (${dayName(last.date)}).` : ''}
     </p>}
     {d.state !== 'neutral' && <p className="fine">{d.since === 1 ? 'New today.' : `Active for ${d.since} sessions.`} SELL means exit or avoid a long position; it is not a short recommendation.</p>}
-    <p className="trust"><b>How much to trust it:</b> not much yet. None of the 18 signals has beaten chance in testing, so treat this as an alert to look at the chart, not a prediction.</p>
+    <p className="trust"><b>How much to trust it:</b> not much yet. None of the {tape.total} signals has beaten chance in testing, so treat this as an alert to look at the chart, not a prediction.</p>
   </div>;
 }
 

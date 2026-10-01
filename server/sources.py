@@ -337,6 +337,8 @@ class Feed:
                 "accessionNumber": recent["accessionNumber"][i],
                 "primaryDocument": recent["primaryDocument"][i],
                 "primaryDocDescription": recent["primaryDocDescription"][i],
+                "items": (recent.get("items") or [""] * count)[i],
+                "accepted": (recent.get("acceptanceDateTime") or [""] * count)[i],
             })
         return {"cik": payload.get("cik") or cik, "name": payload.get("name"), "rows": rows}
 
@@ -415,17 +417,72 @@ class Feed:
         filings = await self.filings()
         return _merge_news(list(items), filings, treasury)
 
-    async def news_for(self, desk: str) -> list[dict]:
-        if desk != "tsla":
+    async def news_for(self, desk) -> list[dict]:
+        """News for a desk. ``desk`` is a Desk or, for older callers, the string 'mstr' / 'tsla'."""
+        kind = getattr(desk, "kind", desk)
+        if kind == "mstr" or (kind not in ("tsla", "generic")):
             treasury = None
             try:
                 treasury = await self.treasury()
             except Exception:
                 treasury = None
             return await self.news(treasury if isinstance(treasury, dict) else None)
-        items = await self.cached("rss:tsla", 90, self._rss_tsla)
-        filings = await self.filings_for(TSLA_CIK)
-        return _merge_news(list(items), filings, None)
+        if kind == "tsla":
+            items = await self.cached("rss:tsla", 90, self._rss_tsla)
+            filings = await self.filings_for(TSLA_CIK)
+            return _merge_news(list(items), filings, None)
+        symbol, name = desk.symbol, desk.name
+        items = await self.cached(f"rss:{symbol}", 90, lambda: self._rss_symbol(symbol, name))
+        if getattr(desk, "cik", None):
+            try:
+                return _merge_news(list(items), await self.filings_for(desk.cik), None)
+            except Exception:
+                log.warning("filings for %s unavailable", symbol, exc_info=True)
+        return list(items)
+
+    async def _rss_symbol(self, symbol: str, name: str) -> list[dict]:
+        label = name if name and name.upper() != symbol else symbol
+        queries = [f'"{label}" OR {symbol} stock', f'"{label}" (earnings OR guidance OR "price target" OR downgrade OR upgrade)']
+        texts = await asyncio.gather(*(
+            self._text(
+                "https://news.google.com/rss/search?q=" + quote(q) + "&hl=en-US&gl=US&ceid=US:en",
+                headers={"User-Agent": BROWSER, "Accept": "application/rss+xml"},
+            )
+            for q in queries
+        ), return_exceptions=True)
+        items = []
+        for text in texts:
+            if isinstance(text, str):
+                items.extend(parse_rss(text))
+        return items
+
+    async def cik_for(self, symbol: str) -> str | None:
+        """SEC central index key for a ticker (cached a day); None if the SEC does not list it."""
+        table = await self.cached("sec-tickers", 24 * 3600, self._sec_tickers)
+        return table.get(symbol.upper())
+
+    async def _sec_tickers(self) -> dict[str, str]:
+        payload = await self._json("https://www.sec.gov/files/company_tickers.json",
+                                   headers={"User-Agent": SEC_UA, "Accept": "application/json"})
+        return {row["ticker"].upper(): f"{int(row['cik_str']):010d}" for row in payload.values()}
+
+    async def probe_symbol(self, symbol: str) -> dict:
+        """Validate a ticker for the watchlist: find its Nasdaq asset class, name and CIK. Raises ValueError if unknown."""
+        last = None
+        for asset in ("stocks", "etf"):
+            try:
+                bars = await self._history(symbol, asset)
+            except Exception as exc:   # an unknown symbol is a normal outcome here, not an error to log loudly
+                last = exc
+                continue
+            quotes = await self._quotes_symbols(f"{symbol}|QQQ", symbol)
+            cik = None
+            try:
+                cik = await self.cik_for(symbol)
+            except Exception:
+                pass
+            return {"symbol": symbol, "asset": asset, "name": quotes[symbol].get("name") or symbol, "bars": len(bars), "cik": cik}
+        raise ValueError(f"Couldn't find daily history for {symbol}. Check the ticker.") from last
 
     async def _rss_tsla(self) -> list[dict]:
         queries = [

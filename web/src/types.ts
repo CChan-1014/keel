@@ -118,6 +118,10 @@ export type Model = {
   swing: Swing;
   rider?: Rider | null;
   seasonality?: Seasonality | null;
+  oracle?: Oracle | null;
+  pricemap?: PriceMap | null;
+  event_impact?: EventsPayload | null;
+  stress?: Record<string, StressRange> | null;
   signals?: SignalTape | null;
   reconciliation?: Reconciliation | null;
   forecasts: SwingForecast[];
@@ -222,6 +226,8 @@ export type ChartPayload = {
   support: Point[];
   resistance: Point[];
   vwap: Point[];
+  atr_band?: { upper: Point[]; lower: Point[]; mult: number };
+  gap_levels?: { date: string; direction: "up" | "down"; level: number; size_atr: number }[];
   call_markers?: Record<DialName, { time: string | number; side: "buy" | "sell" }[]>;
 };
 
@@ -260,11 +266,12 @@ export type Dashboard = {
   btc_fallback: number | null;
   events?: { earnings: NextEarnings };
   quarters?: TeslaQuarters | null;
+  desk_meta?: DeskMeta;
 };
 
 export type RangeKey = "1D" | "5D" | "1M" | "6M" | "1Y" | "5Y" | "10Y";
 export type HorizonKey = "m1" | "q1";
-export type Layers = { trend: boolean; ma: boolean; targets: boolean; parity: boolean; signals: boolean; range: boolean };
+export type Layers = { trend: boolean; ma: boolean; targets: boolean; parity: boolean; signals: boolean; range: boolean; atr: boolean; gaps: boolean };
 
 export type TradeStats = {
   trades: number; win_rate: number | null; expectancy_r: number | null;
@@ -383,3 +390,69 @@ export type UpcomingQuarter = {
   earnings_date: string | null; earnings_confirmed: boolean; earnings_consensus_eps?: number | null; prior_year: Partial<QuarterRow>;
 };
 export type TeslaQuarters = { quarters: QuarterRow[]; upcoming: UpcomingQuarter[]; sources: string[] };
+
+// ---- system: desks, overview, alerts, fortune teller, events
+export type DeskMeta = { id: string; symbol: string; name: string; kind: "mstr" | "tsla" | "generic"; asset: string; builtin: boolean };
+export type OracleVote = { id: string; name: string; vote: -1 | 0 | 1; why: string };
+export type OracleEvidence = {
+  bullish: { n: number; raw_edge: number | null; raw_ci95: [number, number] | null; alpha_edge: number | null; alpha_t: number | null; share: number };
+  neutral: { n: number; raw_edge: number | null; raw_ci95: [number, number] | null; alpha_edge: number | null; alpha_t: number | null; share: number };
+  bearish: { n: number; raw_edge: number | null; raw_ci95: [number, number] | null; alpha_edge: number | null; alpha_t: number | null; share: number };
+  raw_spread: number | null; alpha_spread: number | null; ordered: boolean | null;
+};
+export type OracleRecord = {
+  readings_logged: number; scored: number; hits: number; hit_rate: number | null; base_rate_up: number | null; horizon: number;
+  since: string | null; buy: { n: number; mean: number | null }; sell: { n: number; mean: number | null };
+};
+export type Oracle = {
+  score: number; label: string; action: "BUY" | "HOLD" | "SELL"; bias: "bullish" | "bearish" | "neutral"; votes: OracleVote[];
+  caution: string | null; evidence: OracleEvidence | null; record: OracleRecord | null; note: string; provisional?: boolean; blocked?: boolean;
+};
+export type EventImpact = { n: number; median_abs: number; p75_abs: number; rms: number; up_share: number; ratio: number | null };
+export type UpcomingEvent = { id: string; date: string; days: number; kind: string; title: string; estimated: boolean; note: string | null; impact: EventImpact | null };
+export type EventHistory = {
+  n: number; enough: boolean; title: string; median_abs?: number; p75_abs?: number; up_share?: number; ratio?: number | null; typical_daily?: number;
+  widening?: { measured: number | null; predicted: number; windows_with: number };
+  rows: { filed: string; reacted: string; move: number; items: string }[];
+  financials?: { date: string; move: number; quarter: string | null; revenue_yoy: number | null; operating_margin: number | null;
+    deliveries_yoy: number | null; eps_surprise: number | null }[];
+};
+export type EventsPayload = { as_of: string; typical_daily: number | null; upcoming: UpcomingEvent[]; history: Record<string, EventHistory> };
+export type StressRange = { sessions: number; factor: number; events: { title: string; date: string }[]; one_sigma_low: number; one_sigma_high: number; low: number | null; high: number | null };
+
+export type DeskCard = DeskMeta & {
+  pending?: boolean; price?: number | null; change?: number | null; change_pct?: number | null; session?: string | null; as_of?: string;
+  dial?: Record<DialName, "buy" | "sell" | "neutral" | null>; fresh?: { buys: number; sells: number; fresh_sessions: number };
+  swing?: string; oracle?: { label: string; action: string; bias: string; score: number; caution: string | null } | null;
+  next_event?: { title: string; date: string; days: number; estimated: boolean; kind: string } | null; spark?: number[];
+  data?: { blocked: boolean; provisional: boolean; reason: string | null }; warnings?: string[];
+};
+export type Market = { open: boolean; label: string; next_change: string; next_label: string; now: string };
+export type AlertSettings = { alert_dial: DialName; os_notify: boolean; move_threshold_pct: number; event_days: number[]; alerts_enabled: boolean };
+export type Overview = { desks: DeskCard[]; market: Market; alerts: { unread: number; by_desk: Record<string, number> }; settings: AlertSettings; last_refresh: number };
+export type AlertItem = {
+  id: string; ts: number; desk: string; kind: "signal" | "oracle" | "event" | "move" | "gap" | "filing" | "data";
+  severity: "positive" | "negative" | "info" | "warning"; title: string; body: string; data: Record<string, unknown>; read: boolean;
+};
+
+// ---- price map: gaps, mean reversion, ATR levels
+export type GapOdds = { event: number; control: number; n: number };
+export type GapRow = {
+  date: string; direction: "up" | "down"; level: number; open: number; size_pct: number; size_atr: number; bucket: string | null;
+  true_gap: boolean; age: number; distance_pct: number; distance_atr: number | null; retrace: number;
+  evidence: { exploratory?: GapOdds; unseen?: GapOdds } | null; own: { n: number | null; p10: number | null; median_days: number | null };
+};
+export type StretchEvidence = Partial<Record<"below" | "above", { n: number; event: number; control: number; lift: number }>>;
+export type PriceMap = {
+  as_of: string;
+  gaps: { open: GapRow[]; open_total: number; new: { date: string; direction: "up" | "down"; size_pct: number; size_atr: number; filled_same_day: boolean; prev_close: number; open: number } | null;
+    recent: { date: string; direction: "up" | "down"; size_pct: number; size_atr: number; days_to_fill: number | null; filled_same_day: boolean }[] };
+  mean: { z: number | null; state: string | null; mean: number | null; upper: number | null; lower: number | null; ema21: number | null; atr_from_ema21: number | null;
+    own: Partial<Record<"below" | "above", { n: number; touched: number; median_days: number | null }>>; evidence: { exploratory?: StretchEvidence; unseen?: StretchEvidence } };
+  atr: { atr: number; atr_pct: number; close: number; ladder: { atr: number; price: number; pct: number }[]; expected_low: number; expected_high: number;
+    calibration: { close_within_1atr: number | null; range_within_1atr: number | null; days: number }; chandelier_long: number; chandelier_short: number;
+    band_upper: number | null; band_lower: number | null; ema21: number | null; high22: number; low22: number };
+  chart_gaps: { date: string; direction: "up" | "down"; level: number; size_atr: number }[];
+  evidence: { signals_unseen: Record<string, Record<string, { raw: { n: number; mean_edge: number; ci95: [number, number] | null }; alpha: { mean_edge: number; t: number | null } }>> | null;
+    fill_rates: Record<string, { n: number; same_day: number; p1: number | null; p5: number | null; p10: number | null; p20: number | null; p60: number | null; median_days: number | null; never: number }> | null } | null;
+};

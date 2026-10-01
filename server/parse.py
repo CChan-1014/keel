@@ -330,12 +330,22 @@ def parse_earnings(payload: dict) -> dict | None:
     surprise = parse_compact(row.get("percentageSurprise"))
     if eps is None:
         return None
+    history = []
+    for r in rows:
+        try:
+            reported = datetime.strptime(r.get("dateReported") or "", "%m/%d/%Y").date().isoformat()
+        except ValueError:
+            continue
+        e, c, sp = parse_compact(r.get("eps")), parse_compact(r.get("consensusForecast")), parse_compact(r.get("percentageSurprise"))
+        history.append({"fiscal": r.get("fiscalQtrEnd"), "reported": reported, "eps": e, "consensus": c,
+                        "surprise_pct": None if sp is None else sp / 100.0})
     return {
         "fiscal": row.get("fiscalQtrEnd"),
         "reported": row.get("dateReported"),
         "eps": eps,
         "consensus": consensus,
         "surprise_pct": None if surprise is None else surprise / 100.0,
+        "history": history,
     }
 
 
@@ -384,9 +394,9 @@ def classify_headline(title: str) -> tuple[list[str], str]:
     return tags, tone
 
 
-def tape_sentiment(items: list[dict], desk: str, today: date | None = None) -> dict:
+def tape_sentiment(items: list[dict], desk: str, today: date | None = None, pattern=None) -> dict:
     """Tone of on-topic headlines that carry a finance word. Today when the day has 3, otherwise the last 7 days."""
-    pattern = _ON_TOPIC.get(desk) or _ON_TOPIC["mstr"]
+    pattern = pattern or _ON_TOPIC.get(desk) or _ON_TOPIC["mstr"]
     today = today or datetime.now(ET).date()
     week = today - timedelta(days=6)
     week_scores: list[float] = []
@@ -490,3 +500,12 @@ def filing_url(cik: str, accession: str, document: str | None) -> str:
     if document:
         return f"https://www.sec.gov/Archives/edgar/data/{cik_n}/{acc}/{document}"
     return f"https://www.sec.gov/Archives/edgar/data/{cik_n}/{acc}/{accession}-index.html"
+
+
+def topic_pattern(symbol: str, name: str):
+    """Regex for headlines that are about a given stock: its ticker, or the first words of its name."""
+    words = [w for w in re.split(r"[^A-Za-z0-9&]+", name or "") if w and w.lower() not in {"inc", "corp", "corporation", "co", "ltd", "plc", "the", "company", "holdings", "group", "class", "common", "stock"}]
+    parts = [rf"\b{re.escape(symbol)}\b"]
+    if words:
+        parts.append(re.escape(" ".join(words[:2])))
+    return re.compile("|".join(parts), re.I)

@@ -30,6 +30,8 @@ type Box = {
   resistance: Line;
   probable: Line;
   vwap: Line;
+  atrUp: Line;
+  atrLo: Line;
   prices: IPriceLine[];
 };
 
@@ -139,6 +141,8 @@ export function ChartPane({
         title: "Historical median",
       }),
       vwap: line("#f0d7a4", LineStyle.Dotted),
+      atrUp: chart.addLineSeries({ color: "rgba(143, 211, 255, 0.8)", lineWidth: 2, lineStyle: LineStyle.Dotted, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }),
+      atrLo: chart.addLineSeries({ color: "rgba(240, 160, 80, 0.8)", lineWidth: 2, lineStyle: LineStyle.Dotted, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }),
       prices: [],
     };
     fitted.current = "";
@@ -190,6 +194,8 @@ export function ChartPane({
     const calls = layers.signals ? (payload.call_markers?.[dial] ?? []).map(m => ({ time: asTime(m.time), position: m.side === "buy" ? "belowBar" as const : "aboveBar" as const, color: m.side === "buy" ? "#c5e09a" : "#ef7d64", shape: m.side === "buy" ? "arrowUp" as const : "arrowDown" as const, text: m.side === "buy" ? "BUY" : "SELL", size: 1.4 })) : [];
     const order = (a: { time: Time }, b: { time: Time }) => typeof a.time === "number" && typeof b.time === "number" ? a.time - b.time : String(a.time).localeCompare(String(b.time));
     ref.candle.setMarkers([...(daily && layers.targets ? fills : []), ...calls].sort(order));   // old paper-trade arrows ride with the legacy overlays
+    setLine(ref.atrUp, payload.atr_band?.upper ?? [], daily && layers.atr);
+    setLine(ref.atrLo, payload.atr_band?.lower ?? [], daily && layers.atr);
     setLine(ref.sma50, payload.sma50, daily && layers.ma);
     setLine(ref.sma200, payload.sma200, daily && layers.ma);
     setLine(ref.regression, payload.regression, daily && layers.trend);
@@ -201,7 +207,7 @@ export function ChartPane({
       ref.chart.timeScale().fitContent();
       fitted.current = key;
     }
-  }, [payload, layers.ma, layers.trend, layers.signals, layers.targets, dial]);
+  }, [payload, layers.ma, layers.trend, layers.signals, layers.targets, layers.atr, dial]);
 
   useEffect(() => {
     const ref = box.current;
@@ -236,6 +242,10 @@ export function ChartPane({
       add(target.bear, `${tag} low`, "#ef7d64", LineStyle.Dashed);
       if (target.likely?.resistance) add(target.likely.resistance, `${tag} resistance`, "#d7a28a", LineStyle.Dashed);
     }
+    // Open gaps: the previous close is a level price often revisits (about as often as any level that far away).
+    if (daily && layers.gaps) {
+      for (const g of payload?.gap_levels ?? []) add(g.level, `${g.direction === "up" ? "▲" : "▼"} gap fill ${g.size_atr.toFixed(1)} ATR`, g.direction === "up" ? "#79cdd4" : "#e0a050", LineStyle.Dashed);
+    }
     // Honest empirical ranges: how far price has typically moved, not where it will go.
     if (daily && layers.range) {
       for (const r of ranges) {
@@ -246,7 +256,7 @@ export function ChartPane({
     if (layers.parity && parity && parity > 0) {
       add(parity, "BTC parity", "#b7d18c", LineStyle.Dotted);
     }
-  }, [payload, target, parity, layers.targets, layers.trend, layers.range, ranges, horizon, mode]);
+  }, [payload, target, parity, layers.targets, layers.trend, layers.range, layers.gaps, ranges, horizon, mode]);
 
   return <div className="chart-canvas" ref={node} />;
 }

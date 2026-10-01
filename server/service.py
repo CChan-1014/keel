@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections import defaultdict
 import time
 import hashlib
 import json
@@ -11,7 +12,7 @@ from copy import deepcopy
 from datetime import datetime, timezone
 
 from .engine import _Series, _align, analyze, make_drawing, write_story
-from .parse import tape_sentiment
+from .parse import tape_sentiment, topic_pattern
 from .sources import Feed
 from .tsla import build_tsla_stance, market_link
 from .swing import build_swing
@@ -19,10 +20,15 @@ from .status import build_status
 from .rider import build_rider
 from .tape import build_tape, reconcile, RECENT
 from . import journal
+from . import events as EV
+from . import oracle as ORC
+from .desks import Desk, builtin as builtin_desk
+from .evidence import load as load_evidence
 from .forecast import build_forecasts
 from .seasonal import build_seasonality
 from .sessions import completed_bars
 from .provisional import build_bar
+from .pricemap import atr_band
 
 log = logging.getLogger("keel")
 
@@ -46,10 +52,13 @@ ASSUMPTIONS = [
     "This is a study tool. It is not investment advice.",
 ]
 
-_cache: dict = {
-    "mstr": {"bars": None, "geom": None, "model": None},
-    "tsla": {"bars": None, "geom": None, "model": None},
-}
+_cache: dict = defaultdict(lambda: {"bars": None, "geom": None, "model": None})
+
+
+def _as_desk(desk) -> Desk:
+    """Accept a Desk, or (for older callers and tests) the id of a built-in desk."""
+    return desk if isinstance(desk, Desk) else builtin_desk(str(desk))
+
 
 TSLA_ASSUMPTIONS = [
     "The market wing is this stock's own beta to the Nasdaq 100, with daily alpha shrunk halfway toward zero. It is not a claim on deliveries, energy storage, or robotaxis.",
@@ -66,6 +75,11 @@ TSLA_ASSUMPTIONS = [
     "Forecast selection uses only completed earlier outcomes, with no-change as a baseline. Empirical bands are not guaranteed probabilities. The older scenario blend remains uncalibrated.",
     "An event calendar and point-in-time corporate-action validation are not connected. Signals require forward paper validation.",
     "This is a study tool. It is not investment advice.",
+]
+
+
+GENERIC_ASSUMPTIONS = [a for a in TSLA_ASSUMPTIONS if "Tesla" not in a and "deliveries" not in a] + [
+    "This desk uses the same rules as the others. Generic desks have no company-specific model: signals, ranges, seasonality, events and the fortune teller only.",
 ]
 
 
@@ -112,7 +126,7 @@ def _events(model) -> list:
     return sorted(out, key=lambda e: e['date'])
 
 
-def _daily_payload(bars: list[dict], geom: dict, span: str, events=(), signal_calls=None) -> dict:
+def _daily_payload(bars: list[dict], geom: dict, span: str, events=(), signal_calls=None, gap_levels=None) -> dict:
     view = _view(bars, span)
     start = len(bars) - len(view)
     drawing = make_drawing(bars, geom, start, extend=0)   # lines stop at the last bar: no extrapolation
@@ -121,6 +135,8 @@ def _daily_payload(bars: list[dict], geom: dict, span: str, events=(), signal_ca
         "mode": "daily",
         "markers": [{"time":e["date"], "side":e["side"], "reason":e["reason"], "engine":e.get("engine","swing")} for e in events if e["date"] >= view[0]["date"]],
         "call_markers": {k: [c for c in v if c["time"] >= view[0]["date"]] for k, v in (signal_calls or {}).items()},
+        "atr_band": atr_band(bars, view[0]["date"]),
+        "gap_levels": gap_levels or [],
         "bars": [
             {
                 "time": bar["date"],
@@ -235,6 +251,7 @@ def build_model(bars, btc, macro, mark, desk: str = "mstr", factor_name: str = "
     model['rider'] = build_rider(bars)
     model['signals'] = build_tape(bars, (macro or {}).get('qqq') or [])
     model['signal_calls'] = (model['signals'] or {}).pop('calls', {})
+    model['pricemap'] = (model['signals'] or {}).pop('pricemap', None)
     model['forecasts'] = build_forecasts(bars)
     model['seasonality'] = build_seasonality(bars, (macro or {}).get('qqq') or [])
     slot.update(bars=bars, geom=model['geom'], model=model, signature=signature)
@@ -251,6 +268,9 @@ def _journal(desk, bars, model):
         for f in tape['recent_fires']:
             by_date.setdefault(f['date'], []).append((f['id'], f['side'].lower(), f['close'], f['atr14']))
         tape['journal'] = journal.record(desk, bars, by_date, tape['rule_version'], log_from=tape['as_of'])
+        o = tape.get('oracle')
+        if o:
+            journal.record_oracle(desk, tape['as_of'], o['score'], o['label'], o['action'], o['rule_version'])
     except Exception:
         log.warning('journal write failed', exc_info=True)
 
@@ -279,10 +299,13 @@ async def _with_provisional(feed, symbol, daily, quality, warnings):
 
 
 def _quality_gate(model, quality, feed, desk, warnings):
-    keys = {'daily','macro','hist:QQQ:etf','quotes'} if desk == 'mstr' else {'hist:TSLA:stocks','tsla-market','hist:QQQ:etf','quotes:TSLA'}
+    desk = _as_desk(desk)
+    note_key = "daily" if desk.kind == "mstr" else f"hist:{desk.symbol}:{desk.asset}"
+    keys = ({"daily", "macro", "hist:QQQ:etf", "quotes"} if desk.kind == "mstr"
+            else {note_key, "tsla-market", "hist:QQQ:etf", f"quotes:{desk.symbol}"})
     stale = sorted(keys.intersection(getattr(feed,'stale_keys',set())))
     quality['failed_refreshes'] = stale
-    notes = getattr(feed, 'data_notes', {}).get('daily' if desk == 'mstr' else 'hist:TSLA:stocks') or {}
+    notes = getattr(feed, 'data_notes', {}).get(note_key) or {}
     quality['repaired_bars'] = [r['date'] for r in notes.get('repaired', [])][-10:]
     quality['dropped_bars'] = [r['date'] for r in notes.get('dropped', [])][-10:]
     quality['blocked'] = quality['stale'] or bool(stale) or bool(quality.get('recent_missing'))
@@ -312,13 +335,64 @@ def _scale_yield(pairs: list[tuple[str, float]]) -> list[tuple[str, float]]:
     return pairs
 
 
-async def build_dashboard(feed: Feed, desk: str = "mstr") -> dict:
-    if desk == "tsla":
-        return await _dashboard_tsla(feed)
-    return await _dashboard_mstr(feed)
+PUBLIC_KEYS = ("targets", "regime", "beta", "levels", "returns", "paths", "trend", "swing", "rider", "signals",
+               "reconciliation", "forecasts", "seasonality", "data_quality", "oracle", "event_impact", "stress", "pricemap")
 
 
-async def _dashboard_mstr(feed: Feed) -> dict:
+def _public_model(model: dict, quote: dict) -> dict:
+    out = {k: model.get(k) for k in PUBLIC_KEYS}
+    out["stance"] = model.get("stance")
+    if out["beta"] is not None:
+        out["beta"]["equity"] = quote.get("equity_beta")
+    return out
+
+
+async def _attach_context(feed, desk, model, daily, next_earnings, quarters, earnings, warnings):
+    """Events (with measured reactions), stress ranges and the fortune teller's caution, backtest and live record."""
+    cik = desk.cik
+    if not cik and desk.kind == "generic":
+        try:
+            cik = await feed.cik_for(desk.symbol)
+        except Exception:
+            cik = None
+    rows = []
+    if cik:
+        try:
+            rows = (await feed.filings_for(cik))["rows"]
+        except Exception:
+            log.warning("filings for %s unavailable", desk.symbol, exc_info=True)
+    ev = await asyncio.to_thread(EV.build_cached, desk, daily, rows, next_earnings, quarters, (earnings or {}).get("history"))
+    model["event_impact"] = ev
+    model["stress"] = EV.stress_ranges(model.get("forecasts") or [], daily, ev)
+    tape = model.get("signals")
+    if tape and tape.get("oracle"):
+        o = dict(tape["oracle"])
+        o["caution"] = ORC.caution(ev, ev.get("typical_daily"))
+        evidence = load_evidence()
+        o["evidence"] = (evidence or {}).get("oracle")
+        o["record"] = journal.oracle_record(desk.id, daily)
+        o["provisional"] = bool(tape.get("provisional"))
+        o["blocked"] = bool(tape.get("blocked"))
+        model["oracle"] = o
+
+
+async def _finish(feed, desk, model, daily, quality, warnings, next_earnings, quarters, earnings):
+    """The tail every desk shares: quality gate, journal, reconciliation and event context."""
+    _quality_gate(model, quality, feed, desk, warnings)
+    if not quality["blocked"]:
+        _journal(desk.id, daily, model)
+    model["reconciliation"] = reconcile(model)
+    await _attach_context(feed, desk, model, daily, next_earnings, quarters, earnings, warnings)
+
+
+async def build_dashboard(feed: Feed, desk="mstr") -> dict:
+    desk = _as_desk(desk)
+    if desk.kind == "mstr":
+        return await _dashboard_mstr(feed, desk)
+    return await _dashboard_nasdaq(feed, desk)
+
+
+async def _dashboard_mstr(feed: Feed, desk: Desk) -> dict:
     warnings: list[str] = []
     fetched_at = time.time()
     quotes = await feed.quotes()
@@ -339,11 +413,8 @@ async def _dashboard_mstr(feed: Feed) -> dict:
     if daily:
         try:
             model = await asyncio.to_thread(build_model, daily, btc, macro, mark)
-            _quality_gate(model, quality, feed, "mstr", warnings)
-            if not quality['blocked']:
-                _journal("mstr", daily, model)
-            model['reconciliation'] = reconcile(model)
-            chart = _daily_payload(daily, model["geom"], "1Y", _events(model), model.get("signal_calls"))
+            await _finish(feed, desk, model, daily, quality, warnings, next_earnings, None, earnings)
+            chart = _daily_payload(daily, model["geom"], "1Y", _events(model), model.get("signal_calls"), (model.get("pricemap") or {}).get("chart_gaps"))
         except Exception as exc:
             log.warning("model failed", exc_info=True)
             warnings.append(f"The model didn't run ({exc.__class__.__name__}).")
@@ -384,24 +455,7 @@ async def _dashboard_mstr(feed: Feed) -> dict:
         regime = model["regime"]
         for key in ("m1", "q1"):
             story[key] = write_story(mark, parity, mnav, model["targets"][key], regime, analyst)
-        public_model = {
-            "targets": model["targets"],
-            "regime": regime,
-            "beta": model["beta"],
-            "levels": model["levels"],
-            "returns": model["returns"],
-            "paths": model["paths"],
-            "trend": model["trend"],
-            "stance": model["stance"],
-            "swing": model["swing"],
-            "rider": model.get("rider"),
-            "signals": model.get("signals"),
-            "reconciliation": model.get("reconciliation"),
-            "forecasts": model["forecasts"],
-            "seasonality": model.get("seasonality"),
-            "data_quality": model["data_quality"],
-        }
-        public_model["beta"]["equity"] = quote.get("equity_beta")
+        public_model = _public_model(model, quote)
 
     try:
         news = await feed.news(treasury if isinstance(treasury, dict) else None)
@@ -423,23 +477,26 @@ async def _dashboard_mstr(feed: Feed) -> dict:
         "sentiment": tape_sentiment(news, "mstr"),
         "events": {"earnings": next_earnings},
         "chart": chart,
-        "desk": "mstr",
+        "desk": desk.id,
+        "desk_meta": desk.public(),
         "factor": None,
         "assumptions": ASSUMPTIONS,
         "btc_fallback": btc_px if not btc_leg else None,
     }
 
 
-async def _dashboard_tsla(feed: Feed) -> dict:
+async def _dashboard_nasdaq(feed: Feed, desk: Desk) -> dict:
+    """TSLA and every generic desk: the stock against the Nasdaq 100 and rates, with Tesla extras only for TSLA."""
     warnings: list[str] = []
     fetched_at = time.time()
-    quotes = await feed.quotes_for("TSLA")
-    daily, market, analyst, earnings = await _gather_tsla(feed, warnings)
-    next_earnings = await _soft("Next earnings date", feed.earnings_date("TSLA"), warnings, None)
-    quarters = await _soft("Tesla quarterly data", feed.tesla_quarters(), warnings, None)
+    sym = desk.symbol
+    quotes = await feed.quotes_for(sym)
+    daily, market, analyst, earnings = await _gather_nasdaq(feed, desk, warnings)
+    next_earnings = await _soft("Next earnings date", feed.earnings_date(sym), warnings, None)
+    quarters = await _soft("Tesla quarterly data", feed.tesla_quarters(), warnings, None) if desk.kind == "tsla" else None
     daily, quality = completed_bars(daily or [])
-    daily, quality = await _with_provisional(feed, "TSLA", daily, quality, warnings)
-    quote = _pack_quote(quotes, fetched_at, "TSLA")
+    daily, quality = await _with_provisional(feed, sym, daily, quality, warnings)
+    quote = _pack_quote(quotes, fetched_at, sym)
     mark = quote["mark"] or quote["last"]
     qqq_pairs = (market or {}).get("qqq") or []
     macro = {
@@ -459,16 +516,13 @@ async def _dashboard_tsla(feed: Feed) -> dict:
             yld = _align(_Series([(day, value) for day, value in macro["us10y"] if value and value > 0]), dates)
             model = await asyncio.to_thread(build_model,
                 daily, qqq_pairs, macro, mark,
-                desk="tsla", factor_name="Nasdaq", score_factor=False,
+                desk=desk.id, factor_name="Nasdaq", score_factor=False,
             )
-            _quality_gate(model, quality, feed, "tsla", warnings)
-            if not quality['blocked']:
-                _journal("tsla", daily, model)
-            model['reconciliation'] = reconcile(model)
+            await _finish(feed, desk, model, daily, quality, warnings, next_earnings, quarters, earnings)
             factor = market_link(closes, qqq, yld)
-            chart = _daily_payload(daily, model["geom"], "1Y", _events(model), model.get("signal_calls"))
+            chart = _daily_payload(daily, model["geom"], "1Y", _events(model), model.get("signal_calls"), (model.get("pricemap") or {}).get("chart_gaps"))
         except Exception as exc:
-            log.warning("tsla model failed", exc_info=True)
+            log.warning("%s model failed", sym, exc_info=True)
             warnings.append(f"The model didn't run ({exc.__class__.__name__}).")
     else:
         warnings.append("Daily history didn't load, so there is no chart and no model.")
@@ -479,36 +533,21 @@ async def _dashboard_tsla(feed: Feed) -> dict:
         regime = model["regime"]
         for key in ("m1", "q1"):
             story[key] = write_story(mark, None, None, model["targets"][key], regime, analyst)
-        public_model = {
-            "targets": model["targets"],
-            "regime": regime,
-            "beta": model["beta"],
-            "levels": model["levels"],
-            "returns": model["returns"],
-            "paths": model["paths"],
-            "trend": model["trend"],
-            "stance": model["stance"],
-            "swing": model["swing"],
-            "rider": model.get("rider"),
-            "signals": model.get("signals"),
-            "reconciliation": model.get("reconciliation"),
-            "forecasts": model["forecasts"],
-            "seasonality": model.get("seasonality"),
-            "data_quality": model["data_quality"],
-        }
-        public_model["beta"]["equity"] = quote.get("equity_beta")
+        public_model = _public_model(model, quote)
 
     try:
-        news = await feed.news_for("tsla")
+        news = await feed.news_for(desk)
     except Exception as exc:
-        log.warning("tsla news failed", exc_info=True)
+        log.warning("%s news failed", sym, exc_info=True)
         warnings.append(f"News didn't load ({exc.__class__.__name__}).")
         news = []
+    pattern = topic_pattern(sym, desk.name) if desk.kind == "generic" else None
 
     return {
         "updated_at": _now(),
         "warnings": warnings,
-        "desk": "tsla",
+        "desk": desk.id,
+        "desk_meta": desk.public(),
         "quote": quote,
         "treasury": None,
         "factor": factor,
@@ -517,22 +556,21 @@ async def _dashboard_tsla(feed: Feed) -> dict:
         "earnings": earnings,
         "story": story,
         "news": news,
-        "sentiment": tape_sentiment(news, "tsla"),
+        "sentiment": tape_sentiment(news, desk.id, pattern=pattern),
         "events": {"earnings": next_earnings},
         "quarters": quarters,
         "chart": chart,
-        "assumptions": TSLA_ASSUMPTIONS,
+        "assumptions": TSLA_ASSUMPTIONS if desk.kind == "tsla" else GENERIC_ASSUMPTIONS,
         "btc_fallback": None,
     }
 
 
-async def _gather_tsla(feed: Feed, warnings: list[str]):
-    import asyncio
+async def _gather_nasdaq(feed: Feed, desk: Desk, warnings: list[str]):
     results = await asyncio.gather(
-        _soft("Daily history", feed.history("TSLA"), warnings, None),
+        _soft("Daily history", feed.history(desk.symbol, desk.asset), warnings, None),
         _soft("Nasdaq and rates", feed.tsla_market(), warnings, None),
-        _soft("Analyst targets", feed.analyst_for("TSLA"), warnings, None),
-        _soft("Earnings", feed.earnings_for("TSLA"), warnings, None),
+        _soft("Analyst targets", feed.analyst_for(desk.symbol), warnings, None),
+        _soft("Earnings", feed.earnings_for(desk.symbol), warnings, None),
     )
     return results
 
@@ -550,21 +588,20 @@ async def _gather_rest(feed: Feed, warnings: list[str]):
     return results
 
 
-async def build_chart(feed: Feed, span: str, desk: str = "mstr") -> dict:
+async def build_chart(feed: Feed, span: str, desk="mstr") -> dict:
     if span not in RANGES:
         raise ValueError(span)
-    if desk not in _cache:
-        raise ValueError(desk)
+    desk = _as_desk(desk)
     if span in {"1D", "5D"}:
-        bars = await feed.intraday(span, "TSLA" if desk == "tsla" else "MSTR")
-        return _intra_payload(bars, span, ((_cache[desk].get("model") or {}).get("signal_calls")))
-    slot = _cache[desk]
+        bars = await feed.intraday(span, desk.symbol)
+        return _intra_payload(bars, span, ((_cache[desk.id].get("model") or {}).get("signal_calls")))
+    slot = _cache[desk.id]
     if not slot["bars"] or not slot["geom"]:
         await build_dashboard(feed, desk)
-    slot = _cache[desk]
+    slot = _cache[desk.id]
     if not slot["bars"] or not slot["geom"]:
         raise RuntimeError("daily history is not available")
-    return _daily_payload(slot["bars"], slot["geom"], span, _events(slot.get("model") or {}), (slot.get("model") or {}).get("signal_calls"))
+    return _daily_payload(slot["bars"], slot["geom"], span, _events(slot.get("model") or {}), (slot.get("model") or {}).get("signal_calls"), ((slot.get("model") or {}).get("pricemap") or {}).get("chart_gaps"))
 
 
 def pack_quote_event(quotes: dict, symbol: str = "MSTR") -> dict:

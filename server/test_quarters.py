@@ -200,3 +200,13 @@ class ChartPayloadTests(unittest.TestCase):
         for key in ('regression', 'support', 'resistance'):
             self.assertTrue(all(p['time'] <= last for p in payload[key]), key)
         self.assertEqual(payload['call_markers']['balanced'][0]['side'], 'buy')
+
+
+class TrendlineDistanceTests(unittest.TestCase):
+    def test_lines_far_from_price_are_not_drawn(self):
+        from .engine import _line_points
+        bars = [{'date': d, 'close': 100.0} for d in __import__('server.test_engine', fromlist=['_weekdays'])._weekdays(60)]
+        near = {'i1': 10, 'intercept': 95.0, 'slope': 0.0}      # 5% below price: drawn
+        far = {'i1': 10, 'intercept': 160.0, 'slope': -2.0}     # falls to about 42 by the last bar: 58% below price
+        self.assertEqual(len(_line_points(bars, near, 0, 0)), 2)
+        self.assertEqual(_line_points(bars, far, 0, 0), [])

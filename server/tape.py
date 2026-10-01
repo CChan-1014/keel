@@ -4,6 +4,8 @@ Everything here is descriptive and causal. Evidence comes from ``evidence.load()
 agreement score is shown only as a count; ``research`` found it has no monotone relationship
 with forward returns, and the payload carries that finding so the UI cannot hide it.
 """
+from . import oracle as ORC
+from . import pricemap as PM
 from . import signals as S
 from .evidence import load as load_evidence
 
@@ -82,13 +84,15 @@ def build_tape(bars, benchmark_pairs=()):
         ser = S.dial_series(fa, setting, n)
         calls[setting] = [{'time': x.dates[k], 'side': ser[k]} for k in range(S.WARMUP, n)
                           if ser[k] != 'neutral' and ser[k] != ser[k - 1]]
+    oracle = ORC.read(x, i, dial['balanced']['state'])
+    pricemap = PM.build(x, (evidence or {}).get('structure'))
     score, parts = S.conviction_at(st, i)
     c, a = x.c[i], x.atr[i]
     buys = [r['id'] for r in rows if r['state'] == 'buy']
     sells = [r['id'] for r in rows if r['state'] == 'sell']
     return {
         'as_of': x.dates[i], 'rule_version': S.RULE_VERSION, 'calls': calls, 'log': log,
-        'rows': rows, 'dial': dial, 'recent_fires': sorted(fires, key=lambda f: (f['date'], f['id']), reverse=True),
+        'rows': rows, 'dial': dial, 'oracle': oracle, 'pricemap': pricemap, 'recent_fires': sorted(fires, key=lambda f: (f['date'], f['id']), reverse=True),
         'active_buys': len(buys), 'active_sells': len(sells), 'total': len(rows),
         'agreement': {'score': score, 'label': S.conviction_label(score),
                       'families': {k: round(v, 3) for k, v in parts.items()}},

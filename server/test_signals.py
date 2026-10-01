@@ -50,7 +50,7 @@ class SignalContractTests(unittest.TestCase):
         _, trig = S.compute(bars, bench_pairs(bars))
         for sid, t in trig.items():
             self.assertFalse(any(t['buy'][:S.WARMUP]) or any(t['sell'][:S.WARMUP]), sid)
-        rare = {'golden_cross', 'climax', 'gap'}  # need regime changes / volume spikes; covered by constructed cases
+        rare = {'golden_cross', 'climax', 'gap', 'gap_fill'}  # need regime changes / volume spikes; covered by constructed cases
         silent = [sid for sid, t in trig.items() if sid not in rare and not (any(t['buy']) and any(t['sell']))]
         self.assertEqual(silent, [])
 

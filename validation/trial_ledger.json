@@ -2,8 +2,8 @@
  "rounds": [
   {
    "name": "round-1 exploratory event study",
-   "looks": 109,
-   "detail": "18 signals x buy/sell x 3 horizons, plus the agreement score"
+   "looks": 121,
+   "detail": "20 signals x buy/sell x 3 horizons, plus the agreement score"
   },
   {
    "name": "round-2 pre-registered confirmation (unseen tickers)",
@@ -12,9 +12,19 @@
   },
   {
    "name": "round-3 alpha-adjusted rerun and sensitivity dial",
-   "looks": 42,
-   "detail": "18 signals x buy/sell on factor-adjusted returns; 3 dial settings x buy/sell"
+   "looks": 46,
+   "detail": "20 signals x buy/sell on factor-adjusted returns; 3 dial settings x buy/sell"
+  },
+  {
+   "name": "round-5 gaps, mean stretches and two new signals",
+   "looks": 13,
+   "detail": "gap_fill and zscore x buy/sell x exploratory/unseen stocks (8); gap fill vs random-level control (all/up/down, 10 sessions) (3); mean stretch vs control (below/above) (2)"
+  },
+  {
+   "name": "round-4 fortune teller backtest",
+   "looks": 8,
+   "detail": "3 reading buckets x raw/alpha, plus bullish-minus-bearish spread and ordering on both bases"
   }
  ],
- "total_looks": 168
+ "total_looks": 205
 }

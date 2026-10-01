@@ -119,3 +119,56 @@ More frequent calls are available, and the UI shows what they have historically 
 A bug in the original `Feed.cached` made the server permanently return HTTP 500 after an ordinary browser reload. Concurrent requests share one in-flight fetch; `await task` let one caller's cancellation (a closed tab, a reload, switching desks) cancel the fetch for everyone, and the clean-up only ran on ordinary exceptions, so the cancelled task stayed registered and every later request for that feed received `CancelledError` until the server restarted. In the browser this looked like repeated `ASGI callable returned without completing response` errors and a reconnect storm on the live stream.
 
 Fixed by shielding the shared fetch from individual callers and always unregistering it in a `finally`. Four unit tests cover it (a cancelled caller does not cancel the shared fetch; a cancelled fetch does not poison the key; a failed refresh keeps the previous copy; a first-ever failure is not cached). Verified end to end: 150 requests opened and abruptly closed against a running server produced no errors, and the dashboards and live stream answered normally afterwards (0.03–0.17 s warm). 96 tests pass.
+
+
+---
+
+## Addendum — KEEL as a system (1 October 2026)
+
+**What was added.** A desk registry (`desks.py`) so any ticker can be a desk; generic desks share one pipeline with TSLA (`service.py`); a Command Center, alert engine (`alerts.py`), alert center, toasts and notifications; an events module (`events.py`); and the fortune teller (`oracle.py`). 121 tests pass; the web app typechecks and builds.
+
+**Measured event reactions** (close-to-close on the first session that could trade on the filing, from SEC 8-Ks):
+
+| Stock | Event | Events | Typical move | vs a normal day | Up |
+|---|---|---|---|---|---|
+| TSLA | Earnings | 34 | ±9.1% | 5.1× | 41% |
+| TSLA | Deliveries report | 34 | ±5.3% | 3.0× | 53% |
+| MSTR | Earnings | 17 | ±4.2% | 1.2× | 35% |
+| MSTR | Monday bitcoin-update 8-K | 106 | ±3.3% | 0.9× | 55% |
+
+TSLA moves sharply on its own results and deliveries; MSTR's reaction to earnings and to its weekly bitcoin purchases is barely different from a normal day for a stock that volatile. Direction is not predictable from any of this: the share of up moves sits near half.
+
+**Do events widen the one-month range? Not measurably.** Using each stock's own ordinary volatility (event days excluded, measured before each window), one-month windows containing TSLA earnings were 1.03× as wide as windows without (the model predicted 1.24×); deliveries 0.82× (predicted 1.11×); MSTR earnings 0.90× (predicted 1.05×). A first version of this check, using trailing volatility that included earlier earnings spikes, was biased and was corrected before drawing any conclusion. Because the widening is not supported, the outlook keeps the calibrated range as the default and shows the widened range only as an "event stress case" labelled a what-if.
+
+**Fortune teller backtest (40 stocks, 2017–2026, 10 sessions, versus each stock's own average).** Bullish readings: −0.07% (95% CI −0.68% to +0.62%); neutral −0.22%; bearish +0.19% (the wrong direction). Bullish minus bearish: −0.26% raw, +0.14% net of market, size and growth exposure; the readings are not ordered. No edge. The reading is therefore presented as context, with this backtest and a live scorecard beside it. Trial ledger: 176 statistical looks.
+
+**Other changes.** Trendlines more than 30% from today's price are no longer drawn (a TSLA "support" line sloped down to $160 against a $355 stock). `settings.save` now keeps the previous value when given an invalid one. Mutating endpoints refuse cross-origin requests.
+
+**Limits.** Event classification relies on SEC item codes (MSTR's Monday bitcoin updates are inferred from 8-Ks filed on Mondays with items 7.01 or 8.01). SEC history covers roughly the last 8 years for these names. Earnings dates for upcoming quarters are Nasdaq/Zacks estimates until the company announces them. Macro events are limited to Fed decisions (from federalreserve.gov) plus events you add. Alerts run only while the server runs.
+
+
+---
+
+## Addendum — gaps, mean reversion and ATR levels (1 October 2026)
+
+**The idea tested:** "when a stock gaps, the gap tends to get filled." Definitions were fixed first (`gaps.py`): a gap is an open at least 0.5 ATR from the previous close; it fills when price trades back to that close.
+
+**Descriptive result, 40 stocks 2017–2026 (14,463 gaps):** 25% fill the same day; of those still open at the gap day's close, 62% fill within 10 sessions and 83% within 60 (median 4 days). It depends sharply on size: gaps of 0.5–1 ATR fill 66% within 10 sessions; 1–2 ATR 54%; **2+ ATR only 23%** (median 31 days, 15% never). Down gaps fill more reliably than up gaps (3% never fill versus 10%).
+
+**But it is mostly geometry.** Price revisits any nearby level within days, so each gap was compared with random levels at the same distance in ATRs, taken on ordinary days of the same stock. 10-session fill rate versus the random-level control:
+
+| Gap size | Gaps (40 stocks) | Random level | Gaps (36 unseen stocks) | Random level |
+|---|---|---|---|---|
+| 0.5–1 ATR | 66% | 66% | 66% | 66% |
+| 1–2 ATR | 54% | 53% | 52% | 53% |
+| 2+ ATR | 23% | 29% | 22% | 29% |
+
+A gap is not a magnet, and large gaps are filled *less* often than a random level (down gaps of 2+ ATR: 22% versus 33% on the first set, 18% versus 30% on the second). The result replicated on stocks not used to design the study.
+
+**Mean reversion.** After a first close 2σ from the 20-day mean, price touched the mean within 10 sessions 34% of the time after a drop and 27% after a spike, equal to the random-level control (34% and 27%); on the unseen stocks 36% and 29% against controls of 34% and 29%, within two points. A stretch is not a snap-back signal.
+
+**New signals** (`gap_fill`: fade a gap still open at the close; `zscore`: 2σ stretch from the mean; rule version `signals-1.1`, now 20 signals). Over 10 sessions on the unseen stocks, no edge: gap fade buys +0.15% net of market (t 1.4), sells −0.04%; z-score buys −0.14%, sells +0.17% (t 2.2). As trades, the gap fade made +0.005R against +0.031R for random entries (p 0.97). Verdicts: 0 of 40 signal sides validated; best t-statistic 2.4 against the 3.0 bar. Trial ledger: 205 looks.
+
+**What shipped.** A Price Map card (open gaps with fill level, distance in ATR, the measured odds and the control; a mean-reversion gauge with the same honesty; an ATR ladder of ±1–3 ATR, the ordinary next-day reach, trailing stops and the EMA21 ± 2 ATR band), chart layers for gap levels and the ATR ribbon, and an alert when a gap of at least one ATR is still open at the close. ATR is shown as an average daily *range*: the close stayed within 1 ATR of the previous close on about 88% of days for MSTR, and the full day's range on about 76%.
+
+**On the reference chart you shared.** Its results table (94% win rate, 7.6×10¹⁰ % return, 637 round trips from one starting balance) cannot be real performance. That pattern comes from compounding the whole balance on every trade with no costs or slippage, and often from indicators that redraw past signals once the outcome is known. This system's backtests do the opposite on purpose: fixed rules, next-open fills, costs, random-entry controls and unseen stocks, and they report much smaller numbers.

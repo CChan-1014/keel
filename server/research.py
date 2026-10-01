@@ -39,6 +39,7 @@ from pathlib import Path
 
 from . import signals as S
 from . import stats as ST
+from . import oracle as ORC
 from .indicators import sanitize_bars, validate_bars
 from .swing import Config, replay
 
@@ -401,6 +402,10 @@ def write_ledger(path=ST.LEDGER):
          'detail': 'H1-H4, two supplementary pooled tests, 11 per-signal comparisons against random entries'},
         {'name': 'round-3 alpha-adjusted rerun and sensitivity dial', 'looks': n_sig * 2 + len(S.DIAL) * 2,
          'detail': f'{n_sig} signals x buy/sell on factor-adjusted returns; {len(S.DIAL)} dial settings x buy/sell'},
+        {'name': 'round-5 gaps, mean stretches and two new signals', 'looks': 13,
+         'detail': 'gap_fill and zscore x buy/sell x exploratory/unseen stocks (8); gap fill vs random-level control (all/up/down, 10 sessions) (3); mean stretch vs control (below/above) (2)'},
+        {'name': 'round-4 fortune teller backtest', 'looks': 8,
+         'detail': '3 reading buckets x raw/alpha, plus bullish-minus-bearish spread and ordering on both bases'},
     ]
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     Path(path).write_text(json.dumps({'rounds': rounds, 'total_looks': sum(r['looks'] for r in rounds)}, indent=1))
@@ -435,6 +440,52 @@ def dial_study(prepped, group, log):
             block[side] = res
         out[setting] = block
         log(f"dial {setting}: buy {block['buy']['calls_per_ticker_year']:.1f}/yr sell {block['sell']['calls_per_ticker_year']:.1f}/yr")
+    return out
+
+
+def oracle_study(prepped, group, log):
+    """Backtest of the fortune teller's fixed rules (price-based voters only; event cautions never change its score).
+
+    For each reading bucket: what followed over 10 sessions versus the stock's own earlier average, raw and net of
+    market/size/growth exposure, with month-block intervals and the usual time / ticker holdouts."""
+    scores = {}
+    for sym, p in prepped.items():
+        fa = p.get('fa') or S.fresh_arrays(p['trig'], p['x'].n)
+        scores[sym] = ORC.series(p['x'], S.dial_series(fa, 'balanced', p['x'].n))
+    tests = {'bullish': lambda v: v >= 2, 'neutral': lambda v: -1 <= v <= 1, 'bearish': lambda v: v <= -2}
+    out, total = {}, 0
+    for name, test in tests.items():
+        entry = {}
+        for kind, alpha in (('raw', False), ('alpha', True)):
+            ev = {}
+            for sym, p in prepped.items():
+                fwd, base = (p['afwd'], p['abase']) if alpha else (p['fwd'], p['base'])
+                if fwd is None:
+                    continue
+                ev[sym] = [(i, p['x'].dates[i], p['x'].dates[i][:7], fwd[PRIMARY][i], fwd[PRIMARY][i] - base[PRIMARY][i], p['x'].dates[i])
+                           for i in range(S.WARMUP, p['x'].n)
+                           if scores[sym][i] is not None and test(scores[sym][i])
+                           and fwd[PRIMARY][i] is not None and base[PRIMARY][i] is not None]
+            allev = [e for v in ev.values() for e in v]
+            st = summarize(allev)
+            if allev:
+                lo, hi, pv = bootstrap(allev, boot=1000)
+                st.update({'ci95': [lo, hi] if lo is not None else None, 'p': pv, 't': t_stat(allev)})
+            st['design_time'] = summarize([e for e in allev if e[1] < SPLIT])
+            st['holdout_time'] = summarize([e for e in allev if e[1] >= SPLIT])
+            st['holdout_tickers'] = summarize([e for s_, v in ev.items() if group[s_] == 'holdout' for e in v])
+            st['focus'] = summarize([e for s_ in FOCUS for e in ev.get(s_, [])])
+            entry[kind] = st
+        out[name] = entry
+        total += sum(1 for sym in scores for v in scores[sym][S.WARMUP:] if v is not None and test(v))
+    for name in out:
+        out[name]['share_of_days'] = sum(1 for sym in scores for v in scores[sym][S.WARMUP:] if v is not None and tests[name](v)) / max(1, total)
+    for kind in ('raw', 'alpha'):
+        a, b, c = (out[k][kind].get('mean_edge') for k in ('bullish', 'neutral', 'bearish'))
+        out[f'{kind}_spread'] = None if None in (a, c) else a - c
+        out[f'{kind}_ordered'] = None not in (a, b, c) and a > b > c
+    out['rule_version'] = ORC.RULE_VERSION
+    log(f"oracle: bullish {out['bullish']['raw'].get('mean_edge', 0) * 100:+.2f}% / bearish {out['bearish']['raw'].get('mean_edge', 0) * 100:+.2f}% (raw 10-session edge)")
     return out
 
 
@@ -574,13 +625,14 @@ def main():
     prepped, result = study(data, bench, group, args.null_draws, log)
     conv = conviction_study(prepped, group, result, log)
     dial = dial_study(prepped, group, log)
+    oracle_result = oracle_study(prepped, group, log)
     digest = hashlib.sha256(json.dumps({s: [b['close'] for b in bars] for s, bars in sorted(data.items())},
                                        separators=(',', ':')).encode()).hexdigest()
     out = {'rule_version': S.RULE_VERSION, 'primary_horizon': PRIMARY, 'split_date': SPLIT,
            'universe': {s: {'group': group[s], 'bars': len(b), 'from': b[0]['date'], 'to': b[-1]['date']}
                         for s, b in sorted(data.items())},
            'input_sha256': digest, 'cost_per_side': COST, 'bootstrap': {'resamples': BOOT, 'block': 'calendar month'},
-           'signals': result, 'conviction': conv, 'dial': dial,
+           'signals': result, 'conviction': conv, 'dial': dial, 'oracle': oracle_result,
            'hurdles': {'t': T_HURDLE, 'dsr': DSR_BAR, 'fdr_q': 0.10, 'trial_looks': ST.ledger_total()},
            'factors': 'market = SPY, size = IWM-SPY, growth = QQQ-SPY; rolling 252-day betas known before the signal bar'}
     dest = Path(args.output)

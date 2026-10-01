@@ -52,6 +52,14 @@ def load():
         for sid, row in conf['per_signal'].items():
             out['signals'][sid]['confirm'] = {'trades': row['trades'], 'mean_r': row['mean_r'],
                                               'null_median': row['null_median'], 'p': row['p_vs_null']}
+    if ev.get('oracle'):
+        o = ev['oracle']
+        out['oracle'] = {k: {'n': o[k]['alpha'].get('n'), 'raw_edge': o[k]['raw'].get('mean_edge'), 'raw_ci95': o[k]['raw'].get('ci95'),
+                             'alpha_edge': o[k]['alpha'].get('mean_edge'), 'alpha_t': o[k]['alpha'].get('t'),
+                             'share': o[k]['share_of_days']} for k in ('bullish', 'neutral', 'bearish')}
+        out['oracle'].update({'raw_spread': o.get('raw_spread'), 'alpha_spread': o.get('alpha_spread'), 'ordered': o.get('raw_ordered'),
+                              'rule_version': o.get('rule_version')})
+    out['structure'] = _read('structure_evidence.json')
     out['hurdles'] = ev.get('hurdles')
     sides = [out['signals'][k][sd] for k in out['signals'] for sd in ('buy', 'sell')]
     out['best'] = {'t': max((x['t'] for x in sides if x.get('t') is not None), default=None),

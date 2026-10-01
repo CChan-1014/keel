@@ -1,5 +1,5 @@
 import { compactUsd, num, pct, px } from './format';
-import type { NextEarnings, QuarterRow, SeasonStats, Seasonality, SwingForecast, TeslaQuarters } from './types';
+import type { NextEarnings, QuarterRow, SeasonStats, Seasonality, StressRange, SwingForecast, TeslaQuarters } from './types';
 
 const day = (iso: string | null | undefined) => {
   if (!iso) return '—';
@@ -10,7 +10,7 @@ const pts = (v: number | null | undefined) => (v == null ? '—' : `${v >= 0 ? '
 const arrow = (v: number | null | undefined) => (v == null ? '' : v >= 0 ? '▲' : '▼');
 const tone = (v: number | null | undefined) => (v == null ? '' : v >= 0 ? 'up' : 'down');
 
-function Window({ f, mark, label }: { f: SwingForecast | undefined; mark: number; label: string }) {
+function Window({ f, mark, label, stress }: { f: SwingForecast | undefined; mark: number; label: string; stress?: StressRange }) {
   if (!f) return <div className="win"><b>{label}</b><p className="fine">Not enough history.</p></div>;
   const rel = (v: number | null) => (v == null || !mark ? '' : ` (${pct(v / mark - 1, 0)})`);
   return <div className="win">
@@ -21,6 +21,9 @@ function Window({ f, mark, label }: { f: SwingForecast | undefined; mark: number
     <p className="fine">80% empirical range from past forecast errors{f.measured_coverage != null ? `; it held ${(f.measured_coverage * 100).toFixed(0)}% of the time over ${f.coverage_n} recent windows` : ''}.</p>
     {f.one_sigma_low != null && f.one_sigma_high != null && <p className="fine">Typical ±1σ move at recent volatility: {px(f.one_sigma_low, 0)} – {px(f.one_sigma_high, 0)}.</p>}
     <p className="fine">Central estimate: {px(f.price, 0)} ({f.selected.toLowerCase()}).</p>
+    {stress && stress.low != null && stress.high != null && <p className="fine stress">
+      Event stress case: {px(stress.low, 0)} – {px(stress.high, 0)} if {stress.events.map(e => e.title).join(" and ")} {stress.events.length > 1 ? "each move" : "moves"} the stock as {stress.events.length > 1 ? "they" : "it"} typically {stress.events.length > 1 ? "have" : "has"}. A what-if, not a forecast.
+    </p>}
   </div>;
 }
 
@@ -29,15 +32,15 @@ function Chance({ s, what }: { s: SeasonStats | undefined; what: string }) {
   return <p className="fine">{what}: averaged {pct(s.mean, 1)} vs {pct(s.baseline, 1)} for an average window (n = {s.n}, p = {s.p?.toFixed(2)}). {s.distinguishable ? 'Unusually different.' : 'Not distinguishable from chance.'}</p>;
 }
 
-export function OutlookCard({ forecasts, seasonality, events, quarters, mark, tsla }: {
-  forecasts: SwingForecast[]; seasonality?: Seasonality | null; events?: { earnings: NextEarnings }; quarters?: TeslaQuarters | null; mark: number; tsla: boolean;
+export function OutlookCard({ forecasts, seasonality, events, quarters, mark, name, stress }: {
+  forecasts: SwingForecast[]; seasonality?: Seasonality | null; events?: { earnings: NextEarnings }; quarters?: TeslaQuarters | null; mark: number; name: string; stress?: Record<string, StressRange> | null;
 }) {
   const one = forecasts.find(f => f.sessions === 21), two = forecasts.find(f => f.sessions === 42);
   const horizon = two?.target_date ?? one?.target_date ?? null;
   const inside = (d: string | null | undefined) => !!d && !!horizon && d <= horizon;
   const items: { date: string; label: string; note?: string }[] = [];
   const e = events?.earnings;
-  if (e && inside(e.date)) items.push({ date: e.date, label: `${tsla ? 'Tesla' : 'Strategy'} earnings`, note: `${e.estimated ? 'estimated' : 'scheduled'}${e.consensus_eps != null ? ` · consensus EPS ${e.consensus_eps}` : ''}` });
+  if (e && inside(e.date)) items.push({ date: e.date, label: `${name} earnings`, note: `${e.estimated ? 'estimated' : 'scheduled'}${e.consensus_eps != null ? ` · consensus EPS ${e.consensus_eps}` : ''}` });
   for (const u of quarters?.upcoming ?? []) {
     if (u.deliveries_expected && inside(u.deliveries_expected) && u.ended) items.push({ date: u.deliveries_expected, label: `${u.quarter.replace('Q', ' Q')} deliveries report`, note: 'Tesla usually reports on the 2nd day after quarter end' });
   }
@@ -45,8 +48,8 @@ export function OutlookCard({ forecasts, seasonality, events, quarters, mark, ts
   return <section className="card outlook-card">
     <div className="card-head"><h2>1–2 month outlook</h2><span className="stance-pill aside"><small>ranges, not direction</small></span></div>
     <div className="wins">
-      <Window f={one} mark={mark} label="1 month" />
-      <Window f={two} mark={mark} label="2 months" />
+      <Window f={one} mark={mark} label="1 month" stress={stress?.["21"]} />
+      <Window f={two} mark={mark} label="2 months" stress={stress?.["42"]} />
     </div>
     {items.length > 0 && <>
       <h3>Scheduled events inside this window</h3>
