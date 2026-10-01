@@ -85,3 +85,23 @@ def load():
         out['confirmation'] = None
         out['confirmed'] = False
     return out
+
+
+@lru_cache(maxsize=1)
+def ranges():
+    """Measured coverage of the shipped range and the volatility range, on the 48 fresh stocks, by horizon and regime."""
+    ev = _read('range_evidence.json')
+    if not ev:
+        return None
+    out = {'decision': ev['decision'], 'stocks': ev['decision']['stocks'], 'by_h': {}}
+    for hk, block in ev['fresh'].items():
+        m = block['methods']
+        out['by_h'][int(hk[1:])] = {
+            'origins': block['origins'],
+            'shipped': {'coverage': m['current']['coverage'], 'score': m['current']['interval_score']},
+            'vol': {'coverage': m['range11']['coverage'], 'score': m['range11']['interval_score'],
+                    'improvement': -m['range11']['vs_current_pct'], 't': m['range11']['t_stat'],
+                    'stocks_better': m['range11']['stocks_better']},
+            'regime': {reg: {'shipped': r['current']['coverage'], 'vol': r['range11']['coverage'], 'n': r['origins']}
+                       for reg, r in block['by_regime'].items()}}
+    return out

@@ -25,6 +25,8 @@ from . import oracle as ORC
 from .desks import Desk, builtin as builtin_desk
 from .evidence import load as load_evidence
 from .forecast import build_forecasts
+from . import scorecard as SC
+from .swing_stance import build as build_swing_stance
 from .seasonal import build_seasonality
 from .sessions import completed_bars
 from .provisional import build_bar
@@ -251,6 +253,13 @@ def build_model(bars, btc, macro, mark, desk: str = "mstr", factor_name: str = "
     model['rider'] = build_rider(bars)
     model['signals'] = build_tape(bars, (macro or {}).get('qqq') or [])
     model['signal_calls'] = (model['signals'] or {}).pop('calls', {})
+    try:
+        model['swing_stance'] = build_swing_stance(bars, (macro or {}).get('qqq') or [])
+    except Exception:
+        log.warning("swing stance failed", exc_info=True)
+        model['swing_stance'] = None
+    if model.get('swing_stance'):
+        model['signal_calls'] = {**model['signal_calls'], **{f"swing_{k}": v for k, v in model['swing_stance']['calls'].items()}}
     model['pricemap'] = (model['signals'] or {}).pop('pricemap', None)
     model['forecasts'] = build_forecasts(bars)
     model['seasonality'] = build_seasonality(bars, (macro or {}).get('qqq') or [])
@@ -336,7 +345,8 @@ def _scale_yield(pairs: list[tuple[str, float]]) -> list[tuple[str, float]]:
 
 
 PUBLIC_KEYS = ("targets", "regime", "beta", "levels", "returns", "paths", "trend", "swing", "rider", "signals",
-               "reconciliation", "forecasts", "seasonality", "data_quality", "oracle", "event_impact", "stress", "pricemap")
+               "reconciliation", "forecasts", "seasonality", "data_quality", "oracle", "event_impact", "stress", "pricemap",
+               "scorecard", "swing_stance")
 
 
 def _public_model(model: dict, quote: dict) -> dict:
@@ -374,6 +384,11 @@ async def _attach_context(feed, desk, model, daily, next_earnings, quarters, ear
         o["provisional"] = bool(tape.get("provisional"))
         o["blocked"] = bool(tape.get("blocked"))
         model["oracle"] = o
+    try:
+        model["scorecard"] = SC.build(model, desk.symbol)
+    except Exception:
+        log.warning("scorecard failed for %s", desk.symbol, exc_info=True)
+        model["scorecard"] = None
 
 
 async def _finish(feed, desk, model, daily, quality, warnings, next_earnings, quarters, earnings):
@@ -385,11 +400,18 @@ async def _finish(feed, desk, model, daily, quality, warnings, next_earnings, qu
     await _attach_context(feed, desk, model, daily, next_earnings, quarters, earnings, warnings)
 
 
+_inflight: dict[str, asyncio.Task] = {}
+
+
 async def build_dashboard(feed: Feed, desk="mstr") -> dict:
+    """Single-flight per desk: callers that arrive while a build is running share it instead of starting another."""
     desk = _as_desk(desk)
-    if desk.kind == "mstr":
-        return await _dashboard_mstr(feed, desk)
-    return await _dashboard_nasdaq(feed, desk)
+    task = _inflight.get(desk.id)
+    if task is None or task.done():
+        task = asyncio.ensure_future(_dashboard_mstr(feed, desk) if desk.kind == "mstr" else _dashboard_nasdaq(feed, desk))
+        _inflight[desk.id] = task
+        task.add_done_callback(lambda t, k=desk.id: _inflight.pop(k, None) if _inflight.get(k) is t else None)
+    return deepcopy(await asyncio.shield(task))
 
 
 async def _dashboard_mstr(feed: Feed, desk: Desk) -> dict:

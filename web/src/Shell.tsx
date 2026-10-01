@@ -4,6 +4,7 @@ import { AlertCenter } from "./AlertCenter";
 import { getJson, sendJson } from "./api";
 import { DIAL_ORDER, useStored } from "./dial";
 import { Home } from "./Home";
+import { CryptoPage } from "./CryptoPage";
 import type { AlertItem, AlertSettings, DeskMeta, DialName, Market, Overview } from "./types";
 
 const viewFromUrl = () => new URLSearchParams(window.location.search).get("desk") ?? "home";
@@ -23,6 +24,7 @@ function Nav({ view, desks, market, unread, now, onGo, onBell }: {
     <button type="button" className="nav-brand" onClick={() => onGo("home")}><span className="mark">KEEL</span><span className="brand-sub">Command Center</span></button>
     <div className="nav-tabs" role="tablist">
       <button type="button" role="tab" aria-selected={view === "home"} onClick={() => onGo("home")}>Overview</button>
+      <button type="button" role="tab" aria-selected={view === "crypto"} className="nav-crypto" onClick={() => onGo("crypto")}>Crypto</button>
       {desks.map(d => <button key={d.id} type="button" role="tab" aria-selected={view === d.id} onClick={() => onGo(d.id)}>{d.symbol}</button>)}
     </div>
     <div className="nav-right">
@@ -119,7 +121,8 @@ export function Shell() {
       : <main className="boot"><h1>{overviewError ? "The desks didn't come up." : "Waking up the desks."}</h1>
           <p>{overviewError || "Each ticker is pulling its price history, filings and events. The first load takes a few seconds."}</p>
           {overviewError && <button type="button" onClick={loadOverview}>Try again</button>}</main>)}
-    {view !== "home" && (deskMeta
+    {view === "crypto" && <CryptoPage />}
+    {view !== "home" && view !== "crypto" && (deskMeta
       ? <DeskPage key={deskMeta.id} deskMeta={deskMeta} dial={dial} setDial={setDial} />
       : metas.length > 0
         ? <main className="boot"><h1>No desk called “{view}”.</h1><button type="button" onClick={() => go("home")}>Back to the overview</button></main>

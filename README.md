@@ -4,6 +4,17 @@ A local MSTR / TSLA desk with daily context, explicit paper swing plans, and ben
 
 Read **REVIEW.md** first (v4: what was wrong, the 18-signal library, and the out-of-sample evidence), then **AUDIT.md** (v3: methodology, sources, limits). KEEL is a research and context tool. **No signal in it has a confirmed predictive edge**; the UI says so wherever signals appear.
 
+## v6: accuracy where it is measurable, and a one-screen desk
+
+* **Signal odds** (`python -m server.confidence_study`, ~1 min): signals don't pick better days than a random entry, but the volatility regime does. Buys in stormy markets won 59% vs 52% in calm on 48 unseen stocks (pre-registered, p = 0.004). Every signal is coloured by these measured odds (bright = High ≥ 58%, grey = Low < 52%).
+* **Weekly / monthly swing stance** (`python -m server.swing_study`, ~90 s): reversal + turn of the month + volatility, tested on 62 new stocks (monthly top-vs-bottom +1.9%/month, weekly +0.7%/week, both p = 0.005). Trend and calendar seasonality were tested too and did not hold for single stocks.
+* **Crypto desk** (nav tab "Crypto", `python -m server.crypto_data` then `python -m server.crypto_study`): SOL-first DCA conditions, funding, open interest, long/short, an estimated liquidation map and OKX liquidations. Tested on 14 coins: buying above the 50-day beat buying below it over 30 days (+8%, p < 0.001); negative funding and liquidation-flush days were worse entries.
+* **Scorecard tab:** every metric ranked by evidence: proven, measured, tested with no edge, untested.
+
+* **Range accuracy study** (`python -m server.range_study`, ~15 s): the shipped 1–2 month range against a volatility forecast (`server/volmodel.py`), scored by interval score and coverage on 36 held-out and 48 never-used stocks. The volatility range was 5% more accurate and fixed the stormy-market blind spot (shipped range: 71% coverage instead of 80%), but missed its pre-registered bar by a hair, so it is shown as a labelled alternative, not the default. See `validation/PREREGISTERED_RANGES.md`.
+* **Desk layout:** a briefing strip (signals, fortune teller, trend, range, next event, and whether they agree), the chart with only the fortune teller and signals beside it, and tabs for Levels, Outlook & events, Business, News and Research.
+* **Load fixes:** no stale cached page after updates, no stuck "Pulling the tape" with several tabs open, single-flight desk builds (cold page ~6 s instead of 35+), forecast table ~5× faster.
+
 ## v5: a system, not a single desk
 
 KEEL is now a small multi-ticker system. **MSTR** and **TSLA** keep their specialized panels; any other US stock or ETF can be added from the Overview and gets a generic desk (signals, outlook ranges, seasonality, events, news, fortune teller).

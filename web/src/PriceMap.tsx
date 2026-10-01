@@ -4,11 +4,15 @@ import type { GapOdds, GapRow, PriceMap, StretchEvidence } from "./types";
 const day = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 const pc = (v: number | null | undefined, d = 0) => (v == null ? "—" : `${(v * 100).toFixed(d)}%`);
 
-function Odds({ o, label }: { o?: GapOdds; label: string }) {
-  if (!o) return null;
-  const lift = o.event - o.control;
-  return <span className="fine">{label}: gaps like this filled in 10 sessions <b>{pc(o.event)}</b> of the time; a random level that far away <b>{pc(o.control)}</b> ({lift >= 0 ? "+" : "−"}{Math.abs(lift * 100).toFixed(0)} pts, {o.n.toLocaleString()} cases). </span>;
+function Odds({ a, b, own }: { a?: GapOdds; b?: GapOdds; own: GapRow["own"] }) {
+  if (!a && !b) return null;
+  const cell = (o?: GapOdds) => (o ? <><b>{pc(o.event)}</b> vs {pc(o.control)}</> : "—");
+  return <p className="fine gap-odds" title={`${a ? `40 stocks: ${a.n.toLocaleString()} gaps. ` : ""}${b ? `36 unseen stocks: ${b.n.toLocaleString()} gaps. ` : ""}Control: chance price touches a random level the same ATR distance away.`}>
+    Filled within 10 sessions: {cell(a)} for a random level <span className="faint">(40 stocks)</span> · {cell(b)} <span className="faint">(36 unseen)</span>
+    {own.n != null && own.n >= 15 && own.p10 != null ? <> · {symbolOwn(own)}</> : null}
+  </p>;
 }
+const symbolOwn = (own: GapRow["own"]) => `this stock ${pc(own.p10)} (${own.n} gaps)`;
 
 function Gap({ g }: { g: GapRow }) {
   const up = g.direction === "up";
@@ -19,11 +23,7 @@ function Gap({ g }: { g: GapRow }) {
     </div>
     <p>Fill level <b>{px(g.level)}</b> <span className={g.distance_pct < 0 ? "down" : "up"}>({pct(g.distance_pct, 1)}{g.distance_atr != null ? `, ${Math.abs(g.distance_atr).toFixed(1)} ATR ${g.distance_pct < 0 ? "below" : "above"}` : ""})</span>
       {g.retrace > 0.05 && <span className="fine"> · price has retraced {Math.round(g.retrace * 100)}% of the way</span>}</p>
-    <p>
-      <Odds o={g.evidence?.exploratory} label="40 stocks" />
-      <Odds o={g.evidence?.unseen} label="36 other stocks" />
-      {g.own.n != null && g.own.n >= 15 && g.own.p10 != null && <span className="fine">This stock alone: {pc(g.own.p10)} within 10 sessions ({g.own.n} gaps)</span>}
-    </p>
+    <Odds a={g.evidence?.exploratory} b={g.evidence?.unseen} own={g.own} />
   </li>;
 }
 

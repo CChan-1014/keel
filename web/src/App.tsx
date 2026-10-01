@@ -3,11 +3,15 @@ import { SwingPanel, RiderPanel } from "./SwingPanel";
 import { ChartPane } from "./ChartPane";
 import { ago, analogue, betaPrice, cls, compactUsd, num, pct, prettyDay, px, sessionLabel } from "./format";
 import { SignalsPanel } from "./SignalsPanel";
-import { DIAL_LABEL } from "./dial";
+import { DIAL_LABEL, useStored } from "./dial";
 import { OutlookCard, QuartersCard, SeasonalCard } from "./OutlookPanels";
 import { FortuneTeller } from "./FortuneTeller";
 import { EventsCard } from "./EventsCard";
 import { PriceMapCard } from "./PriceMap";
+import { Briefing } from "./Briefing";
+import { Guard } from "./Guard";
+import { Scorecard } from "./Scorecard";
+import { SwingOutlook } from "./SwingOutlook";
 import type { ChartPayload, Dashboard, DeskMeta, DialName, FactorCard, HorizonKey, Layers, Likely, NewsItem, Quote, RangeKey, Sentiment } from "./types";
 
 const RANGES: RangeKey[] = ["1D", "5D", "1M", "6M", "1Y", "5Y", "10Y"];
@@ -20,6 +24,16 @@ const FILTERS = [
   ["macro", "Macro"],
   ["filing", "Filings"],
 ] as const;
+
+const TABS = [
+  ["scorecard", "Scorecard"],
+  ["levels", "Levels"],
+  ["outlook", "Outlook & events"],
+  ["business", "Business"],
+  ["news", "News"],
+  ["research", "Research"],
+] as const;
+type TabId = (typeof TABS)[number][0];
 
 const RETURNS: [string, string][] = [
   ["5", "1 week"],
@@ -46,7 +60,17 @@ export function DeskPage({ deskMeta, dial, setDial }: { deskMeta: DeskMeta; dial
   const [shockSpan, setShockSpan] = useState<"h21" | "h63">("h21");
   const [filter, setFilter] = useState<(typeof FILTERS)[number][0]>("all");
   const [expanded, setExpanded] = useState(false);
-  const [layers, setLayers] = useState<Layers>({ trend: true, ma: true, targets: false, parity: true, signals: true, range: false, atr: true, gaps: true });
+  const [tab, setTab] = useStored<TabId>("keel.tab", "scorecard", TABS.map(([id]) => id));
+  const [layers, setLayers] = useState<Layers>({ trend: true, ma: true, targets: false, parity: true, signals: true, range: false, atr: true, gaps: true, swing: "weekly" });
+
+  // Browsers allow about six open connections per site. A hidden tab gives its live stream back and
+  // reconnects (with a fresh dashboard) when it is shown again, so several KEEL tabs never starve each other.
+  const [visible, setVisible] = useState(() => typeof document === "undefined" || document.visibilityState !== "hidden");
+  useEffect(() => {
+    const f = () => setVisible(document.visibilityState !== "hidden");
+    document.addEventListener("visibilitychange", f);
+    return () => document.removeEventListener("visibilitychange", f);
+  }, []);
 
   const reload = () => {
     fetch(`/api/dashboard?desk=${desk}`).then((r) => (r.ok ? r.json() : Promise.reject())).then((d: Dashboard) => setDash(d)).catch(() => undefined);
@@ -71,6 +95,7 @@ export function DeskPage({ deskMeta, dial, setDial }: { deskMeta: DeskMeta; dial
         if (!stopped) setError(err instanceof Error ? err.message : "The desk didn't load.");
         return;
       }
+      if (stopped || !visible) { setLive(false); return; }   // background tab: data loaded, no live stream
       stream = new EventSource(`/api/stream?desk=${desk}`);
       stream.onopen = () => setLive(true);
       stream.onerror = () => setLive(false);
@@ -97,7 +122,7 @@ export function DeskPage({ deskMeta, dial, setDial }: { deskMeta: DeskMeta; dial
       stopped = true;
       stream?.close();
     };
-  }, [desk]);
+  }, [desk, visible]);
 
   useEffect(() => {
     if (!quote) return;
@@ -195,6 +220,8 @@ export function DeskPage({ deskMeta, dial, setDial }: { deskMeta: DeskMeta; dial
   const shownChange = extended && quote.extended ? quote.extended.change_pct : quote.change_pct;
   const shownPoints = extended && quote.extended ? quote.extended.change : quote.change;
 
+  const vr = (model?.forecasts ?? []).find((f) => f.sessions === 21)?.vol_range ?? null;
+
   return (
     <div className="page">
       <header className="topbar">
@@ -237,12 +264,13 @@ export function DeskPage({ deskMeta, dial, setDial }: { deskMeta: DeskMeta; dial
               <Stat k="Gross multiple" v={mnav == null ? "—" : `${mnav.toFixed(2)}×`} d={parity ? `parity ${px(parity)}` : "holdings pending"} />
             </>
           )}
-          <Stat k="Regime" v={model?.regime.label ?? "—"} d={model?.regime.score == null ? "macro incomplete" : `score ${model.regime.score.toFixed(2)}`} />
-          <Stat k="Swing signal" v={model?.swing?.label ?? "—"} d={model?.swing ? `Paper · close ${model.swing.as_of}` : "waiting on history"} c={stanceClass(model?.swing?.label)} />
-          <Stat k="Signal desk" v={model?.signals ? `${model.signals.dial.counts.buys}▲ ${model.signals.dial.counts.sells}▼` : "—"} d={model?.reconciliation?.disagree ? "fresh · methods disagree" : "fresh · no confirmed edge"} c={model?.reconciliation?.disagree ? "down" : undefined} />
+          <Stat k="Macro" v={model?.regime.label ?? "—"} d={model?.regime.score == null ? "macro incomplete" : `score ${model.regime.score.toFixed(2)}`} />
+          {(() => { const band = model?.signals?.confidence?.buy?.band; const ratio = model?.signals?.confidence?.buy?.ratio ?? vr?.vol_ratio;
+            return <Stat k="Volatility" v={band ? band[0].toUpperCase() + band.slice(1) : vr?.regime ? vr.regime[0].toUpperCase() + vr.regime.slice(1) : "—"}
+              d={ratio != null ? `${ratio.toFixed(2)}× its 3-year norm` : "waiting on history"} c={band === "stormy" || band === "extreme" ? "up" : undefined} />; })()}
           <p className={live ? "live on" : "live"}>
             <i />
-            {live ? "Connected" : "Reconnecting"}
+            {live ? "Connected" : visible ? "Reconnecting" : "Paused in background"}
           </p>
         </div>
       </header>
@@ -256,8 +284,10 @@ export function DeskPage({ deskMeta, dial, setDial }: { deskMeta: DeskMeta; dial
         </div>
       )}
 
+      {model && <Guard name="briefing"><Briefing model={model} dial={dial} mark={mark} symbol={deskMeta.symbol} /></Guard>}
+
       <div className="desk">
-        <section className="card chart-card">
+        <Guard name="chart"><section className="card chart-card">
           <div className="card-head">
             <div className="seg" role="group" aria-label="Chart range">
               {RANGES.map((item) => (
@@ -269,7 +299,9 @@ export function DeskPage({ deskMeta, dial, setDial }: { deskMeta: DeskMeta; dial
             <div className="layers">
               <Layer on={layers.trend} label="Trendlines" swatch="#e4b15a" disabled={chart?.mode === "intraday"} click={() => setLayers({ ...layers, trend: !layers.trend })} />
               <Layer on={layers.ma} label="Averages" swatch="#b7d18c" disabled={chart?.mode === "intraday"} click={() => setLayers({ ...layers, ma: !layers.ma })} />
-              <Layer on={layers.signals} label="Buy/sell signals" swatch="#c5e09a" click={() => setLayers({ ...layers, signals: !layers.signals })} />
+              <Layer on={layers.signals} label="Daily signals" swatch="#c5e09a" click={() => setLayers({ ...layers, signals: !layers.signals })} />
+              <Layer on={layers.swing !== "off"} label={layers.swing === "monthly" ? "Swing: monthly" : layers.swing === "weekly" ? "Swing: weekly" : "Swing calls"} swatch="#5fe07f"
+                click={() => setLayers({ ...layers, swing: layers.swing === "off" ? "weekly" : layers.swing === "weekly" ? "monthly" : "off" })} />
               <Layer on={layers.atr} label="ATR bands" swatch="#8fd3ff" disabled={chart?.mode === "intraday"} click={() => setLayers({ ...layers, atr: !layers.atr })} />
               <Layer on={layers.gaps} label="Gaps" swatch="#e0a050" disabled={chart?.mode === "intraday"} click={() => setLayers({ ...layers, gaps: !layers.gaps })} />
               <Layer on={layers.range} label="1–2M range" swatch="#8fd3ff" disabled={chart?.mode === "intraday"} click={() => setLayers({ ...layers, range: !layers.range })} />
@@ -280,7 +312,8 @@ export function DeskPage({ deskMeta, dial, setDial }: { deskMeta: DeskMeta; dial
           {chart?.mode === "daily" && (
             <p className="chart-note">
               Support and resistance are drawn through confirmed past pivots and stop at today; they are not forecasts.
-              {layers.signals ? ` Green BUY / red SELL arrows are the “${DIAL_LABEL[dial]}” signals.` : ""}
+              {layers.signals ? ` Arrows are the “${DIAL_LABEL[dial]}” daily signals; brighter and bigger = better measured odds, dim = low odds.` : ""}
+              {layers.swing !== "off" ? ` Dots mark ${layers.swing} swing calls (W/M): green bullish, red bearish, brighter = stronger.` : ""}
               {(chart.range === "5Y" || chart.range === "10Y") && " Log scale."}
             </p>
           )}
@@ -290,104 +323,215 @@ export function DeskPage({ deskMeta, dial, setDial }: { deskMeta: DeskMeta; dial
           <p className="chart-credit">
             <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer">Charts by TradingView</a>
           </p>
-        </section>
+        </section></Guard>
 
         <aside className="rail">
-          {model?.oracle && <FortuneTeller o={model.oracle} symbol={deskMeta.symbol} />}
-          {model?.signals && <SignalsPanel tape={model.signals} recon={model.reconciliation} desk={desk} dial={dial} setDial={setDial} />}
+          {model?.swing_stance && <Guard name="swing outlook"><SwingOutlook s={model.swing_stance} /></Guard>}
+          {model?.oracle && <Guard name="fortune teller"><FortuneTeller o={model.oracle} symbol={deskMeta.symbol} /></Guard>}
+          {model?.signals && <Guard name="signals"><SignalsPanel tape={model.signals} recon={model.reconciliation} desk={desk} dial={dial} setDial={setDial} /></Guard>}
+        </aside>
+      </div>
+
+      <div className="desk-tabs" role="tablist" aria-label="Desk sections">
+        {TABS.map(([id, label]) => (
+          <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>
+        ))}
+      </div>
+
+      <Guard key={tab} name={TABS.find(([id]) => id === tab)?.[1] ?? "tab"}><div className="tab-body" role="tabpanel">
+        {tab === "scorecard" && (model?.scorecard
+          ? <Scorecard rows={model.scorecard} symbol={deskMeta.symbol} />
+          : <section className="card"><p className="fine">The scorecard appears once the desk has loaded its history and events.</p></section>)}
+        {tab === "levels" && <>
           {model?.pricemap && <PriceMapCard pm={model.pricemap} symbol={deskMeta.symbol} />}
-          {model?.event_impact && <EventsCard ev={model.event_impact} symbol={deskMeta.symbol} deskId={desk} onChanged={reload} />}
-          {model && <OutlookCard forecasts={model.forecasts ?? []} seasonality={model.seasonality} events={dash.events} quarters={dash.quarters} mark={mark} name={deskMeta.name} stress={model.stress} />}
-          {isTesla && dash.quarters && <QuartersCard q={dash.quarters} />}
-          {model?.seasonality && <SeasonalCard s={model.seasonality} name={deskMeta.symbol} />}
-          {model?.rider && <RiderPanel r={model.rider} />}
-          {model?.swing && <SwingPanel swing={model.swing} forecasts={model.forecasts ?? []} />}
-          {model?.stance && (
-            <details className="card stance-card">
-              <summary>Exploratory monthly votes</summary>
-              <div className="card-head">
-                <h2>Monthly context</h2>
-                <p className={`stance-pill ${stanceClass(model.stance.label)}`}>{model.stance.label}</p>
-              </div>
-              <p className="readout">{model.stance.summary}</p>
-              <ul className="stance-rows">
-                {model.stance.rows.map((row) => (
-                  <li key={row.id}>
-                    <div className="stance-top">
-                      <span>{row.name}</span>
-                      <em className={stanceClass(row.vote_label)}>{row.vote_label}</em>
+          <section className="card context">
+            <h2>Market and levels</h2>
+            <div className="macro">
+              {!nasdaq && <Macro label="Bitcoin" leg={quote.legs.btc} signal={signalText(model, "btc")} />}
+              <Macro label="QQQ" leg={quote.legs.qqq} signal={signalText(model, "qqq")} />
+              <Macro label="VIX" leg={quote.legs.vix} signal={signalText(model, "vix")} plain />
+              <Macro label="Dollar" leg={quote.legs.dxy} signal={signalText(model, "dxy")} plain />
+              <Macro label="10-year" leg={quote.legs.us10y} signal={signalText(model, "us10y")} yield />
+            </div>
+            {model && <p className="story-line">{model.regime.sentence}</p>}
+            <div className="split">
+              <div>
+                <h3>History</h3>
+                <dl className="facts">
+                  {RETURNS.map(([key, label]) => (
+                    <div key={key}>
+                      <dt>{label}</dt>
+                      <dd className={cls(model?.returns[key])}>{pct(model?.returns[key])}</dd>
                     </div>
-                    <p className="fine">{row.detail}</p>
-                  </li>
-                ))}
-              </ul>
-              <p className="fine stance-record">{model.stance.record}</p>
-            </details>
-          )}
-          <section className="card target-card">
-            <div className="card-head">
-              <h2>Legacy scenarios</h2>
-              <div className="seg" role="group" aria-label="Horizon">
-                <button type="button" aria-pressed={horizon === "m1"} onClick={() => setHorizon("m1")}>1M</button>
-                <button type="button" aria-pressed={horizon === "q1"} onClick={() => setHorizon("q1")}>1Q</button>
+                  ))}
+                </dl>
+              </div>
+              <div>
+                <h3>Levels</h3>
+                <dl className="facts">
+                  <Level label="50-session" price={model?.levels.sma50} mark={mark} />
+                  <Level label="200-session" price={model?.levels.sma200} mark={mark} />
+                  <Level label="252-session high" price={model?.levels.high252} mark={mark} when={model?.levels.high252_date} />
+                  <Level label="252-session low" price={model?.levels.low252} mark={mark} when={model?.levels.low252_date} />
+                  <Level label="Last swing high" price={model?.levels.swing_high} mark={mark} />
+                  <Level label="Last swing low" price={model?.levels.swing_low} mark={mark} />
+                </dl>
               </div>
             </div>
-            {target ? (
+            <dl className="facts thirds">
+              <div><dt>RSI 14</dt><dd>{model?.levels.rsi14 ?? "—"}</dd></div>
+              <div><dt>Vol 20d</dt><dd>{model?.levels.vol20 == null ? "—" : `${Math.round(model.levels.vol20 * 100)}%`}</dd></div>
+              <div><dt>Vol 60d</dt><dd>{model?.levels.vol60 == null ? "—" : `${Math.round(model.levels.vol60 * 100)}%`}</dd></div>
+              <div><dt>Drawdown 1y</dt><dd className="down">{pct(model?.levels.dd252)}</dd></div>
+              <div><dt>Drawdown 3y</dt><dd className="down">{pct(model?.levels.dd756)}</dd></div>
+              <div><dt>Volume vs 60d</dt><dd>{model?.levels.volume_ratio == null ? "—" : `${model.levels.volume_ratio.toFixed(2)}×`}</dd></div>
+              <div><dt>{nasdaq ? "QQQ beta 63d" : "Beta 63d"}</dt><dd>{model?.beta.s63 ? model.beta.s63.beta.toFixed(2) : "—"}</dd></div>
+              <div><dt>{nasdaq ? "QQQ corr 63d" : "Corr 63d"}</dt><dd>{model?.beta.s63 ? model.beta.s63.corr.toFixed(2) : "—"}</dd></div>
+              <div><dt>{nasdaq ? "QQQ beta 1y" : "Beta 1y"}</dt><dd>{model?.beta.s252 ? model.beta.s252.beta.toFixed(2) : "—"}</dd></div>
+              <div><dt>Equity beta</dt><dd>{quote.equity_beta == null ? "—" : quote.equity_beta.toFixed(2)}</dd></div>
+              <div><dt>Market cap</dt><dd>{compactUsd(quote.market_cap)}</dd></div>
+              <div><dt>Volume</dt><dd>{quote.volume == null ? "—" : compactUsd(quote.volume).replace("$", "")}</dd></div>
+            </dl>
+            <details className="read">
+              <summary>How to read the band</summary>
+              <ul>
+                {dash.assumptions.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            </details>
+          </section>
+        </>}
+        {tab === "outlook" && <>
+          {model && <OutlookCard forecasts={model.forecasts ?? []} seasonality={model.seasonality} events={dash.events} quarters={dash.quarters} mark={mark} name={deskMeta.name} stress={model.stress} />}
+          {model?.event_impact && <EventsCard ev={model.event_impact} symbol={deskMeta.symbol} deskId={desk} onChanged={reload} />}
+          {model?.seasonality && <SeasonalCard s={model.seasonality} name={deskMeta.symbol} />}
+        </>}
+        {tab === "business" && <>
+          {isTesla && dash.quarters && <QuartersCard q={dash.quarters} />}
+          {nasdaq ? <FactorPanel factor={dash.factor} /> : (
+          <section className="card">
+            <div className="card-head">
+              <h2>Treasury</h2>
+              {treasury?.filing_url && (
+                <a href={treasury.filing_url} target="_blank" rel="noreferrer">8-K</a>
+              )}
+            </div>
+            {treasury ? (
               <>
-                <p className="hero">{px(target.base)}</p>
-                <p className={`hero-sub ${cls(upside)}`}>
-                  {pct(upside)} from the live mark · band {px(target.bear)} – {px(target.bull)}
+                <p className="hero small">{num(treasury.btc)} <span>BTC</span></p>
+                <p className="fine">
+                  {treasury.as_of ? `As of ${prettyDay(treasury.as_of)}` : treasury.source} · {pct(treasury.supply_pct, 2)} of 21 million
+                  {treasury.period_btc ? ` · last filing bought ${num(treasury.period_btc)} at ${px(treasury.period_avg, 0)}` : ""}
                 </p>
-                {sigma != null && (
-                  <p className="fine">A one-sigma move over these {target.sessions} sessions, at the last 20-session vol, is {pct(sigma, 0)}.</p>
-                )}
-                {target.likely && <LikelyBlock likely={target.likely} sessions={target.sessions} close={quote.last} />}
-                <table className="parts">
-                  <tbody>
-                    {target.parts.map((part) => (
-                      <tr key={part.name} title={part.detail}>
-                        <th>{part.name}</th>
-                        <td>{px(part.base)}</td>
-                        <td className="faint">{Math.round(part.weight * 100)}%</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                {target.notes.length > 0 && (
-                  <ul className="notes">
-                    {target.notes.map((note) => (
-                      <li key={note}>{note}</li>
-                    ))}
-                  </ul>
-                )}
-                <div className="story">
-                  {(dash.story[horizon] || []).map((line) => (
-                    <p key={line}>{line}</p>
-                  ))}
+                <div className="meter" aria-hidden>
+                  <span style={{ width: `${Math.min(100, treasury.supply_pct * 100 * 8)}%` }} />
                 </div>
+                <dl className="facts">
+                  <div><dt>Bitcoin value</dt><dd>{compactUsd(btcValue)}</dd></div>
+                  <div><dt>Cost basis</dt><dd>{compactUsd(treasury.cost_usd)}</dd></div>
+                  <div><dt>Unrealized</dt><dd className={cls(pnl)}>{compactUsd(pnl)}</dd></div>
+                  <div><dt>Average cost</dt><dd>{px(treasury.avg_cost, 0)}</dd></div>
+                  <div><dt>USD reserve</dt><dd>{compactUsd(treasury.usd_reserve)}</dd></div>
+                  <div><dt>USD cash</dt><dd>{compactUsd(treasury.usd_cash)}</dd></div>
+                  <div><dt>BTC per share</dt><dd>{treasury.shares ? (treasury.btc / treasury.shares).toFixed(5) : "—"}</dd></div>
+                  <div><dt>Price in BTC</dt><dd>{btcLast ? (mark / btcLast).toFixed(5) : "—"}</dd></div>
+                </dl>
+                <p className="fine">Gross parity ignores debt and preferred stock and is not official mNAV. Basic shares: {num(treasury.shares / 1e6, 2)}M.</p>
+                {treasury.share_count_note && <p className="fine">{treasury.share_count_note}</p>}
+                {treasury.coingecko_mnav != null && (
+                  <p className="fine">CoinGecko publishes its own mNAV at {treasury.coingecko_mnav.toFixed(2)}×.</p>
+                )}
               </>
             ) : (
-              <p className="fine">The model needs the daily history before it can print a band.</p>
-            )}
-            {dash.street && (
-              <div className="street">
-                <div className="street-row">
-                  <div>
-                    <p className="k">Street mean</p>
-                    <p className="street-px">{px(dash.street.mean)}</p>
-                  </div>
-                  <Spark rows={dash.street.history} />
-                </div>
-                <p className="fine">
-                  Nasdaq prints {dash.street.buy ?? "—"} buy, {dash.street.hold ?? "—"} hold, {dash.street.sell ?? "—"} sell, from {px(dash.street.low)} to {px(dash.street.high)}.
-                  {dash.street.history.length > 1 && (
-                    <> Consensus was {px(dash.street.history[0].target)} on {prettyDay(dash.street.history[0].date)}.</>
-                  )}
-                </p>
-              </div>
+              <p className="fine">Holdings show up once an 8-K or CoinGecko answers.</p>
             )}
           </section>
-
+          )}
+          {(dash.street || dash.earnings) && (
+            <section className="card">
+              <div className="card-head"><h2>Street and earnings</h2></div>
+              {dash.street && (
+                <div className="street">
+                  <div className="street-row">
+                    <div>
+                      <p className="k">Street mean</p>
+                      <p className="street-px">{px(dash.street.mean)}</p>
+                    </div>
+                    <Spark rows={dash.street.history} />
+                  </div>
+                  <p className="fine">
+                    Nasdaq prints {dash.street.buy ?? "—"} buy, {dash.street.hold ?? "—"} hold, {dash.street.sell ?? "—"} sell, from {px(dash.street.low)} to {px(dash.street.high)}.
+                    {dash.street.history.length > 1 && (
+                      <> Consensus was {px(dash.street.history[0].target)} on {prettyDay(dash.street.history[0].date)}.</>
+                    )}
+                  </p>
+                </div>
+              )}
+              {dash.earnings && (
+                <p className="fine" style={{ marginTop: 10 }}>
+                  Reported EPS for {dash.earnings.fiscal} was {px(dash.earnings.eps)} versus a {px(dash.earnings.consensus)} consensus
+                  {dash.earnings.surprise_pct != null ? ` (${pct(dash.earnings.surprise_pct, 0)})` : ""}, on {dash.earnings.reported}.
+                  {!nasdaq && " Strategy's EPS swings with bitcoin accounting."}
+                </p>
+              )}
+            </section>
+          )}
+        </>}
+        {tab === "news" && (
+          <section className="card news">
+            <div className="card-head">
+              <h2>Sentiment</h2>
+              <span className={dash.sentiment.label === "Negative" ? "down" : dash.sentiment.label === "Positive" ? "up" : "faint"}>
+                {dash.sentiment.label}
+              </span>
+            </div>
+            <Spectrum sentiment={dash.sentiment} />
+            <p className="fine">{dash.sentiment.note}</p>
+            <div className="card-head">
+              <h2>News</h2>
+              <span className="faint">{news.length}</span>
+            </div>
+            <div className="chips" role="group" aria-label="News filter">
+              {filters.map(([id, label]) => (
+                <button key={id} type="button" aria-pressed={filter === id} onClick={() => { setFilter(id); setExpanded(false); }}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            <ul className="tape">
+              {(expanded ? news : news.slice(0, 8)).map((item) => (
+                <li key={item.id}>
+                  <a href={item.url} target="_blank" rel="noreferrer">
+                    <span className={`tone ${item.tone}`} aria-hidden />
+                    <span className="tape-body">
+                      <span className="tape-title">{item.title}</span>
+                      <span className="tape-meta">
+                        {item.source} · {ago(item.published)}
+                        {item.tags.slice(0, 2).map((tag) => (
+                          <em key={tag}>{tag}</em>
+                        ))}
+                      </span>
+                    </span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+            {news.length === 0 && <p className="fine">Nothing in this filter.</p>}
+            {news.length > 8 && (
+              <button type="button" className="more" onClick={() => setExpanded((value) => !value)}>
+                {expanded ? "Show fewer" : `Show all ${news.length}`}
+              </button>
+            )}
+          </section>
+        )}
+        {tab === "research" && <>
+          <section className="card research-intro">
+            <h2>Research and legacy tools</h2>
+            <p className="fine">Paper strategies, the old scenario model and exploratory scores. They are kept for transparency; none has a confirmed edge, and the legacy scenario prices are not calibrated forecasts.</p>
+          </section>
+          {model?.rider && <RiderPanel r={model.rider} />}
+          {model?.swing && <SwingPanel swing={model.swing} forecasts={model.forecasts ?? []} />}
           <section className="card">
             <div className="card-head">
               <h2>{nasdaq ? "If the Nasdaq 100 moves" : "If bitcoin moves"}</h2>
@@ -434,159 +578,76 @@ export function DeskPage({ deskMeta, dial, setDial }: { deskMeta: DeskMeta; dial
               </div>
             </div>
           </section>
-
-          {nasdaq ? <FactorPanel factor={dash.factor} /> : (
-          <section className="card">
+          <section className="card target-card">
             <div className="card-head">
-              <h2>Treasury</h2>
-              {treasury?.filing_url && (
-                <a href={treasury.filing_url} target="_blank" rel="noreferrer">8-K</a>
-              )}
+              <h2>Legacy scenarios</h2>
+              <div className="seg" role="group" aria-label="Horizon">
+                <button type="button" aria-pressed={horizon === "m1"} onClick={() => setHorizon("m1")}>1M</button>
+                <button type="button" aria-pressed={horizon === "q1"} onClick={() => setHorizon("q1")}>1Q</button>
+              </div>
             </div>
-            {treasury ? (
+            {target ? (
               <>
-                <p className="hero small">{num(treasury.btc)} <span>BTC</span></p>
-                <p className="fine">
-                  {treasury.as_of ? `As of ${prettyDay(treasury.as_of)}` : treasury.source} · {pct(treasury.supply_pct, 2)} of 21 million
-                  {treasury.period_btc ? ` · last filing bought ${num(treasury.period_btc)} at ${px(treasury.period_avg, 0)}` : ""}
+                <p className="hero">{px(target.base)}</p>
+                <p className={`hero-sub ${cls(upside)}`}>
+                  {pct(upside)} from the live mark · band {px(target.bear)} – {px(target.bull)}
                 </p>
-                <div className="meter" aria-hidden>
-                  <span style={{ width: `${Math.min(100, treasury.supply_pct * 100 * 8)}%` }} />
-                </div>
-                <dl className="facts">
-                  <div><dt>Bitcoin value</dt><dd>{compactUsd(btcValue)}</dd></div>
-                  <div><dt>Cost basis</dt><dd>{compactUsd(treasury.cost_usd)}</dd></div>
-                  <div><dt>Unrealized</dt><dd className={cls(pnl)}>{compactUsd(pnl)}</dd></div>
-                  <div><dt>Average cost</dt><dd>{px(treasury.avg_cost, 0)}</dd></div>
-                  <div><dt>USD reserve</dt><dd>{compactUsd(treasury.usd_reserve)}</dd></div>
-                  <div><dt>USD cash</dt><dd>{compactUsd(treasury.usd_cash)}</dd></div>
-                  <div><dt>BTC per share</dt><dd>{treasury.shares ? (treasury.btc / treasury.shares).toFixed(5) : "—"}</dd></div>
-                  <div><dt>Price in BTC</dt><dd>{btcLast ? (mark / btcLast).toFixed(5) : "—"}</dd></div>
-                </dl>
-                <p className="fine">Gross parity ignores debt and preferred stock and is not official mNAV. Basic shares: {num(treasury.shares / 1e6, 2)}M.</p>
-                {treasury.share_count_note && <p className="fine">{treasury.share_count_note}</p>}
-                {treasury.coingecko_mnav != null && (
-                  <p className="fine">CoinGecko publishes its own mNAV at {treasury.coingecko_mnav.toFixed(2)}×.</p>
+                {sigma != null && (
+                  <p className="fine">A one-sigma move over these {target.sessions} sessions, at the last 20-session vol, is {pct(sigma, 0)}.</p>
                 )}
+                {target.likely && <LikelyBlock likely={target.likely} sessions={target.sessions} close={quote.last} />}
+                <table className="parts">
+                  <tbody>
+                    {target.parts.map((part) => (
+                      <tr key={part.name} title={part.detail}>
+                        <th>{part.name}</th>
+                        <td>{px(part.base)}</td>
+                        <td className="faint">{Math.round(part.weight * 100)}%</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {target.notes.length > 0 && (
+                  <ul className="notes">
+                    {target.notes.map((note) => (
+                      <li key={note}>{note}</li>
+                    ))}
+                  </ul>
+                )}
+                <div className="story">
+                  {(dash.story[horizon] || []).map((line) => (
+                    <p key={line}>{line}</p>
+                  ))}
+                </div>
               </>
             ) : (
-              <p className="fine">Holdings show up once an 8-K or CoinGecko answers.</p>
+              <p className="fine">The model needs the daily history before it can print a band.</p>
             )}
           </section>
-          )}
-        </aside>
-
-        <section className="card context">
-          <h2>Tape and macro</h2>
-          <div className="macro">
-            {!nasdaq && <Macro label="Bitcoin" leg={quote.legs.btc} signal={signalText(model, "btc")} />}
-            <Macro label="QQQ" leg={quote.legs.qqq} signal={signalText(model, "qqq")} />
-            <Macro label="VIX" leg={quote.legs.vix} signal={signalText(model, "vix")} plain />
-            <Macro label="Dollar" leg={quote.legs.dxy} signal={signalText(model, "dxy")} plain />
-            <Macro label="10-year" leg={quote.legs.us10y} signal={signalText(model, "us10y")} yield />
-          </div>
-          {model && <p className="story-line">{model.regime.sentence}</p>}
-          <div className="split">
-            <div>
-              <h3>History</h3>
-              <dl className="facts">
-                {RETURNS.map(([key, label]) => (
-                  <div key={key}>
-                    <dt>{label}</dt>
-                    <dd className={cls(model?.returns[key])}>{pct(model?.returns[key])}</dd>
-                  </div>
+          {model?.stance && (
+            <details className="card stance-card">
+              <summary>Exploratory monthly votes</summary>
+              <div className="card-head">
+                <h2>Monthly context</h2>
+                <p className={`stance-pill ${stanceClass(model.stance.label)}`}>{model.stance.label}</p>
+              </div>
+              <p className="readout">{model.stance.summary}</p>
+              <ul className="stance-rows">
+                {model.stance.rows.map((row) => (
+                  <li key={row.id}>
+                    <div className="stance-top">
+                      <span>{row.name}</span>
+                      <em className={stanceClass(row.vote_label)}>{row.vote_label}</em>
+                    </div>
+                    <p className="fine">{row.detail}</p>
+                  </li>
                 ))}
-              </dl>
-            </div>
-            <div>
-              <h3>Levels</h3>
-              <dl className="facts">
-                <Level label="50-session" price={model?.levels.sma50} mark={mark} />
-                <Level label="200-session" price={model?.levels.sma200} mark={mark} />
-                <Level label="252-session high" price={model?.levels.high252} mark={mark} when={model?.levels.high252_date} />
-                <Level label="252-session low" price={model?.levels.low252} mark={mark} when={model?.levels.low252_date} />
-                <Level label="Last swing high" price={model?.levels.swing_high} mark={mark} />
-                <Level label="Last swing low" price={model?.levels.swing_low} mark={mark} />
-              </dl>
-            </div>
-          </div>
-          <dl className="facts thirds">
-            <div><dt>RSI 14</dt><dd>{model?.levels.rsi14 ?? "—"}</dd></div>
-            <div><dt>Vol 20d</dt><dd>{model?.levels.vol20 == null ? "—" : pct(model.levels.vol20, 0)}</dd></div>
-            <div><dt>Vol 60d</dt><dd>{model?.levels.vol60 == null ? "—" : pct(model.levels.vol60, 0)}</dd></div>
-            <div><dt>Drawdown 1y</dt><dd className="down">{pct(model?.levels.dd252)}</dd></div>
-            <div><dt>Drawdown 3y</dt><dd className="down">{pct(model?.levels.dd756)}</dd></div>
-            <div><dt>Volume vs 60d</dt><dd>{model?.levels.volume_ratio == null ? "—" : `${model.levels.volume_ratio.toFixed(2)}×`}</dd></div>
-            <div><dt>{nasdaq ? "QQQ beta 63d" : "Beta 63d"}</dt><dd>{model?.beta.s63 ? model.beta.s63.beta.toFixed(2) : "—"}</dd></div>
-            <div><dt>{nasdaq ? "QQQ corr 63d" : "Corr 63d"}</dt><dd>{model?.beta.s63 ? model.beta.s63.corr.toFixed(2) : "—"}</dd></div>
-            <div><dt>{nasdaq ? "QQQ beta 1y" : "Beta 1y"}</dt><dd>{model?.beta.s252 ? model.beta.s252.beta.toFixed(2) : "—"}</dd></div>
-            <div><dt>Equity beta</dt><dd>{quote.equity_beta == null ? "—" : quote.equity_beta.toFixed(2)}</dd></div>
-            <div><dt>Market cap</dt><dd>{compactUsd(quote.market_cap)}</dd></div>
-            <div><dt>Volume</dt><dd>{quote.volume == null ? "—" : compactUsd(quote.volume).replace("$", "")}</dd></div>
-          </dl>
-          {dash.earnings && (
-            <p className="fine">
-              Reported EPS for {dash.earnings.fiscal} was {px(dash.earnings.eps)} versus a {px(dash.earnings.consensus)} consensus
-              {dash.earnings.surprise_pct != null ? ` (${pct(dash.earnings.surprise_pct, 0)})` : ""}, on {dash.earnings.reported}.
-              {!nasdaq && " Strategy's EPS swings with bitcoin accounting."}
-            </p>
+              </ul>
+              <p className="fine stance-record">{model.stance.record}</p>
+            </details>
           )}
-          <details className="read">
-            <summary>How to read the band</summary>
-            <ul>
-              {dash.assumptions.map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
-          </details>
-        </section>
-
-        <section className="card news">
-          <div className="card-head">
-            <h2>Sentiment</h2>
-            <span className={dash.sentiment.label === "Negative" ? "down" : dash.sentiment.label === "Positive" ? "up" : "faint"}>
-              {dash.sentiment.label}
-            </span>
-          </div>
-          <Spectrum sentiment={dash.sentiment} />
-          <p className="fine">{dash.sentiment.note}</p>
-          <div className="card-head">
-            <h2>News</h2>
-            <span className="faint">{news.length}</span>
-          </div>
-          <div className="chips" role="group" aria-label="News filter">
-            {filters.map(([id, label]) => (
-              <button key={id} type="button" aria-pressed={filter === id} onClick={() => { setFilter(id); setExpanded(false); }}>
-                {label}
-              </button>
-            ))}
-          </div>
-          <ul className="tape">
-            {(expanded ? news : news.slice(0, 8)).map((item) => (
-              <li key={item.id}>
-                <a href={item.url} target="_blank" rel="noreferrer">
-                  <span className={`tone ${item.tone}`} aria-hidden />
-                  <span className="tape-body">
-                    <span className="tape-title">{item.title}</span>
-                    <span className="tape-meta">
-                      {item.source} · {ago(item.published)}
-                      {item.tags.slice(0, 2).map((tag) => (
-                        <em key={tag}>{tag}</em>
-                      ))}
-                    </span>
-                  </span>
-                </a>
-              </li>
-            ))}
-          </ul>
-          {news.length === 0 && <p className="fine">Nothing in this filter.</p>}
-          {news.length > 8 && (
-            <button type="button" className="more" onClick={() => setExpanded((value) => !value)}>
-              {expanded ? "Show fewer" : `Show all ${news.length}`}
-            </button>
-          )}
-        </section>
-      </div>
+        </>}
+      </div></Guard>
     </div>
   );
 }

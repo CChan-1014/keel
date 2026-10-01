@@ -172,3 +172,130 @@ A gap is not a magnet, and large gaps are filled *less* often than a random leve
 **What shipped.** A Price Map card (open gaps with fill level, distance in ATR, the measured odds and the control; a mean-reversion gauge with the same honesty; an ATR ladder of ±1–3 ATR, the ordinary next-day reach, trailing stops and the EMA21 ± 2 ATR band), chart layers for gap levels and the ATR ribbon, and an alert when a gap of at least one ATR is still open at the close. ATR is shown as an average daily *range*: the close stayed within 1 ATR of the previous close on about 88% of days for MSTR, and the full day's range on about 76%.
 
 **On the reference chart you shared.** Its results table (94% win rate, 7.6×10¹⁰ % return, 637 round trips from one starting balance) cannot be real performance. That pattern comes from compounding the whole balance on every trade with no costs or slippage, and often from indicators that redraw past signals once the outcome is known. This system's backtests do the opposite on purpose: fixed rules, next-open fills, costs, random-entry controls and unseen stocks, and they report much smaller numbers.
+
+
+---
+
+## Addendum — v6: range accuracy, one-screen briefing, load-time fixes (1 October 2026)
+
+**Accuracy: where it can honestly be gained.** Direction has shown no confirmed edge on this project (0 of 40 signal sides). The *size* of future moves is different: volatility clusters and reverts to its norm, and that is measurable. So this round tested whether a volatility forecast gives more accurate 1–2 month ranges than the shipped one (the 10th–90th percentile of the adaptive estimate's own past errors over 3–5 years). Scoring used the Gneiting–Raftery interval score for an 80% range, which rewards narrow ranges and penalizes misses ten-fold, plus coverage by volatility regime. Code: `server/volmodel.py`, `server/range_study.py`; evidence: `validation/range_evidence.json`; plan and result: `validation/PREREGISTERED_RANGES.md`.
+
+* **Round 1, textbook settings** (EWMA λ 0.94, decay 0.985): on 36 held-out stocks at 21 sessions only 1.4% better (t −1.9 against a −3 bar). **Failed.** What it revealed: the shipped range covers only 62–68% in stormy markets, and the textbook model swings the other way (88–90% in storms, ~72% in calm). Volatility reverts faster than 0.985 implies.
+* **Round 2, `range-1.1`** (decay 0.92, λ 0.97, 3-year norm, normal quantiles), chosen from a 40-configuration grid on the 76 previously used stocks and pre-registered *before* 48 never-used stocks were downloaded. On those 48 stocks at 21 sessions: interval score 5.3% lower than the shipped range, better on 37 of 48 stocks, coverage 84% / 82% / 88% in calm / normal / stormy markets against 82% / 75% / 71% for the shipped range. At 42 sessions it was 6.9% better (t −3.9, 40 of 48 stocks). **But it missed all three pre-set bars at 21 sessions by a hair**: t −2.99 (needed ≤ −3.00), coverage 83.4% (needed ≤ 83%), stormy coverage 88.1% (needed ≤ 88%). **Failed, and recorded as failed.** The shipped range stays the default; no third round will be run on these data.
+
+**What shipped from it.** The outlook still leads with the shipped range, now drawn as a bar with today's price, and shows the volatility range beside it as a labelled alternative. Under both sits the *measured* coverage of each in today's volatility regime on the 48 unseen stocks: for example, when volatility is stormy the default range has held only 71% of the time. The desk header shows the regime (calm / normal / stormy, as a multiple of the stock's 3-year norm).
+
+**UI.** The desk had about 13 cards in one sidebar, several giving different verdicts. Now:
+* **Briefing strip** under the price: signals, fortune teller, trend, 1-month range and next event in one row, with one sentence saying whether the methods agree ("Leaning bearish", "Mixed: the methods disagree") and that none has a proven edge. It adds no new model; it summarizes the existing ones.
+* **The side column** holds only the fortune teller and the signals.
+* **Tabs** for everything else: Levels (price map, market and levels), Outlook & events, Business (Tesla quarters / MSTR treasury, Nasdaq link, Street and earnings), News, Research (trend rider, swing plan, what-if slider, legacy scenarios, monthly votes). The tab is remembered.
+* Gap odds condensed to one line per gap; volatility no longer printed with a "+" sign; each section is isolated, so one bad field shows a note instead of blanking the page.
+
+**Reliability fixes found while testing.**
+* *Stale page after updates:* the page was served without cache headers, so browsers kept showing old versions. The page is now always revalidated; hashed bundles are cached for good.
+* *Pages stuck on "Pulling the tape":* after a restart the overview request waited up to 45 s, and each tab holds open live streams; with the browser's ~6 connections per site, the desk's own data request queued behind them. The overview now returns within 3 s and fills cards as desks finish; a desk's live stream pauses while its tab is in the background ("Paused in background") and reconnects with fresh data when shown.
+* *Duplicate work at start-up:* the engine, the overview and the desk page each built the same desk at once. Builds are now single-flight per desk. Cold TSLA page: 35+ s → about 6 s.
+* *Forecast speed:* the forecast table refitted the same trend lines once per horizon at every bar. Prefix-sum fits give the same numbers (max difference 5×10⁻¹¹, no change in any model selection) about 5× faster.
+
+Tests: 142 pass (`server/test_ranges.py` adds causality, regime, interval-score, rolling-fit, cache-header, single-flight and failed-decision checks).
+
+
+---
+
+## Addendum — signal confidence, odds colours and the metric scorecard (1 October 2026)
+
+**The request:** optimize the buy/sell signals so that following them mostly wins, colour each signal by confidence, and rank every metric by significance and accuracy.
+
+**First, what "mostly win" means.** Win rate is mostly set by the exit plan: a tight target with a wide stop wins often and loses big. So every signal day was scored with symmetric barriers. Enter at the next open; a BUY wins if price reaches +2 ATR before −2 ATR within 20 sessions (stop first if both are touched on one bar), otherwise the sign at the 20th close decides. A random entry wins about half the time, so only lift above that counts. Code: `server/confidence.py`, `server/confidence_study.py`; evidence: `validation/confidence_evidence.json`; plan and result: `validation/PREREGISTERED_CONFIDENCE.md`.
+
+**What failed (development, 76 used stocks, walk-forward by year).**
+* A 19-input logistic meta-model (agreement, trend, market, momentum, RSI, stretch, volume, volatility, signal families): out-of-time AUC **0.491 (buy), 0.498 (sell)**. Its most confident fifth won *less* often than its least confident fifth. Dropped.
+* The signals themselves: BUY signal days won 54.6%, exactly the rate of every day (54.6%); SELL days 45.5% against 44.8%. They do not pick better days than a random entry.
+
+**What passed.** One input was stable in 9 of 10 years: the volatility regime (forecast daily volatility ÷ the stock's 3-year norm). Long entries win more often when volatility is high, on signal days and on ordinary days alike. Pre-registered and tested once on the 48 never-used stocks:
+
+| BUY signal days | Win rate | n |
+|---|---|---|
+| Stormy (≥ 1.25× norm) | **59.0%** (95% CI 54.7–63.3%) | 5,502 |
+| Calm (< 0.8×) | 51.6% | 9,674 |
+| Difference | **+7.4 pts** (CI +2.2 to +13.0), month-block p = 0.004 | |
+
+From 2023 only: +7.7 pts, p = 0.016. **Passed.** Within each regime, signal days won about as often as every day (H3), so the edge is in *when* you act, not in which signal fired. SELL signals won most often in calm markets (48.6%) but under 50% in every regime: in this mostly rising period a sell was a reason to tighten a stop, not a bet on a fall.
+
+**Caveats.** The fresh stocks cover the same calendar years as the development set, and the effect is partly market-wide (rebounds after the 2018, 2020, 2022 and 2025 sell-offs), so a long bear market like 2008 would test it harder than this sample can. Higher win rates in stormy regimes come with larger ATR-sized losses when they fail; size positions by ATR.
+
+**What shipped.**
+* **Odds colours.** Every signal (chart arrows, signal log, the verdict card, the briefing and the overview cards) carries its measured odds: the win rate of that side's signals in today's volatility band, pooled over all 124 stocks. Grades were fixed before the UI was built: High ≥ 58% (bright), Good 55–58%, Fair 52–55%, Low < 52% (grey). Arrow size grows with the grade. A low-odds signal no longer counts toward the briefing's lean.
+* **Odds table** in the signals panel (win rate and average R by volatility band, both sides), with the test result beside it.
+* **Scorecard tab** (first tab): every metric ranked in four tiers. *Proven*: the volatility-regime odds. *Measured and accurate*: the 1–2 month range, the volatility range, ATR reach and event move sizes. *Tested, no edge*: gap fills, mean-reversion stretch, the 20 signals, the multi-factor model, the fortune teller, seasonality, the trend rider and the agreement score. *Untested*: analyst targets, sentiment, the macro score and the legacy scenarios. Each row shows its claim, its measured accuracy with live numbers, and what to use it for.
+
+**How to follow it.** Act on buy signals when their colour is Good or High (volatility at or above normal), size each position so a 2-ATR stop risks a fixed small share of the account, and treat grey (low-odds) arrows as information only. Expect roughly 55–61% wins on those trades over time, not "mostly win" on every one, and expect losing streaks.
+
+Tests: 145 pass.
+
+
+---
+
+## Addendum — weekly and monthly swing stance; critique of the trend and seasonality views (1 October 2026)
+
+**Critique of the previous round.** (1) Sell colours were graded on an absolute scale (did price fall 2 ATR first?). In a decade where stocks mostly rose, every sell scored under 52%, so all sells were grey. (2) The odds came from one slow input, the volatility band, so neighbouring signals shared a colour: honest but uninformative. (3) The "Standard" dial fires about 16 calls a year, most of them low-odds. (4) The briefing counted "price below its 50/200-day" as bearish, which this round shows has been the wrong way.
+
+**Research: weekly and monthly swing factors** (`server/swing_factors.py`, `server/swing_study.py`, evidence `validation/swing_evidence.json`, plan `validation/PREREGISTERED_SWING.md`). Eight factors were taken from the literature with their published signs: 12-1 month time-series momentum, the 200-day trend, the market's 200-day trend, short-term reversal, the Nov–Apr season, the turn of the month, same-calendar-month seasonality and the volatility regime. Outcome: return from the next open over 5 or 21 sessions, minus the stock's own causal average.
+
+Development (124 used stocks, 2017–2026). Monthly spreads: 200-day trend −113 bp (right in 0 of 10 years), 12-month momentum −85 bp (1/10), Nov–Apr −102 bp (3/10), same month +19 bp (4/7), **reversal +145 bp (10/10)**, **volatility regime +358 bp (7/10)**. Weekly: the **turn of the month** +38 bp (7/10), reversal +12 bp (7/10), volatility +57 bp (9/10). Trend and calendar seasonality did not predict the next week or month for single stocks in this period; trend pointed the wrong way. The inclusion rule (literature sign and at least 6 good years) and equal weights were coded before the test.
+
+**Pre-registered test** on 62 stocks never downloaded before (64 listed; BK and MMC returned no data):
+
+| Blend | Top third minus bottom third | 95% CI | p | Up-rate top / bottom |
+|---|---|---|---|---|
+| Monthly (reversal + volatility) | **+1.92% per month** | +0.53 to +3.32% | 0.0045 | 60% / 52% |
+| Weekly (reversal + turn of month + volatility) | **+0.68% per week** | +0.13 to +1.22% | 0.0045 | 56% / 53% |
+
+**Both passed.** On the new stocks the trend factors again pointed the wrong way (200-day: 0 of 10 years) and reversal held in 10 of 10.
+
+**Caveats.** Same calendar years as the development data, so a long trending bear market is under-represented. The blend is largely "buy after a drop, especially when volatility is high", which wins often and loses hard in a crash that keeps going. Size by ATR. Excess returns are before costs; at weekly frequency a 0.1% round trip is a meaningful share of a 0.68% edge.
+
+**What shipped.**
+* **Swing Outlook card** (top of the side column): next week and next month, each graded by the measured up-rate at today's score against a normal period (≥ +5 pts strong bullish, ≥ +2 bullish, within ±2 neutral, ≤ −2 bearish, ≤ −5 strong bearish), a score meter, the votes that make it up, and a panel explaining why trend and seasonality are excluded.
+* **Briefing** headline now comes only from the two tested stances. Daily signals, the fortune teller and the chart trend are listed as context, not votes.
+* **Chart layer "Swing"** (cycles weekly → monthly → off): coloured dots where the weekly or monthly grade turns bullish or bearish, about 13–16 weekly calls a year per stock, alongside the daily arrows. The stance itself updates every week.
+* **Sell colours:** low-odds sells are now dim red rather than grey, and the swing grades are relative to normal, so a bearish week or month is as visible as a bullish one.
+* **Scorecard:** monthly and weekly stances are "Proven"; the 200-day/momentum trend and calendar seasonality are listed under "Tested, no edge" with their wrong-way numbers.
+
+Tests: 148 pass.
+
+
+---
+
+## Addendum — Crypto desk and DCA timing research (1 October 2026)
+
+**Scope.** A separate Crypto page (nav tab "Crypto") for SOL by default, plus BTC, ETH and 13 other coins. Data from keyless public endpoints: Binance spot and USD-M futures (daily candles, perp taker volume, 8-hour funding, daily premium index, ~30 days of open interest, long/short ratios and taker flow), and OKX (recent filled liquidations). Coinglass-style heatmaps are proprietary model estimates; KEEL builds its own estimate and labels it as such.
+
+**Method critique, before any result was used.** Two metrics were discarded during development because they mechanically favour "buy after a drop": (1) signal-day price against the window's average price (the window holds the earlier, higher prices), and (2) forward return against the same quarter's average forward return (a mid-quarter dip drags down the earlier days' forward returns). The metric kept compares a signal day's forward return with that of non-signal days; 64 random-walk simulations score every rule within ±0.4%. Code: `server/crypto_data.py`, `server/crypto_study.py`; plan and result: `validation/PREREGISTERED_CRYPTO.md`.
+
+**Results.** Rules were chosen on BTC and ETH, then tested once on SOL and 13 other coins (30-day forward return vs other days):
+
+| Rule | Test coins | Verdict |
+|---|---|---|
+| Close above the 50-day | **+8.0%** (CI +3.6 to +12.6), p < 0.001 | **passed** (bull regimes +9.9%) |
+| Close below the 20-day | −7.1% | worse entries |
+| Negative funding | **−4.8%** | worse entries |
+| Crash day on heavy volume (liquidation flush) | **−4.1%** | worse entries |
+| Low funding | −2.1% (CI spans 0) | no clear effect |
+| High funding | +11.8% | momentum, not "overheated" |
+| SOL alone, above the 50-day | +14.4% (CI −7.5 to +38.3) | same direction, too few years |
+
+In these data crypto trended: buying strength beat buying dips, and the popular "buy negative funding / buy the liquidation flush" entries were followed by worse returns. **But** a weekly DCA tilted 1.5×/0.5× by the 50-day finished a rolling year no better than the same tilt on random prices (−5.2% vs −4.8%), so the 30–90-day edge does not change a one-year DCA. The page therefore recommends a steady base DCA and uses the trend only to steer an optional extra from a reserve.
+
+**What shipped.**
+* **DCA conditions** with a grade (Good time to add / OK to add / Steady DCA only / Falling knife), the measured 30-day edge of today's state, and a bull-regime check (close above a rising 200-day), which states plainly when the user's bull-market view is not yet in the price trend.
+* **This week's plan**: a base weekly amount always, plus an extra from a reserve on Good (50%) or OK (25%) days.
+* **Evidence table**: every condition, whether it is active now, its 30- and 90-day edges with intervals, and a badge (pre-registered and passed / pre-registered / measured but not pre-registered).
+* **Funding**: current 8-hour rate, annualised, percentile against the past year, 90-day bar chart.
+* **Positioning** (live, untested): open interest with 24h/7d change, long/short account and top-trader ratios, 24h taker buy share, perp vs index.
+* **Estimated liquidation map**: positions opened as hourly open interest rose (split by taker flow, spread over 5–100× leverage), removed once price traded through their liquidation price or as open interest fell; the largest long and short clusters with their distance.
+* **Recent liquidations** (OKX sample): long vs short counts and the latest fills.
+
+**Limits.** About six years of SOL data, two bull cycles. Positioning data cannot be backtested (30-day retention). The liquidation map is a model estimate of positions opened in the last ~3 weeks, not exchange data. Nothing here is investment advice.
+
+Tests: 151 pass.

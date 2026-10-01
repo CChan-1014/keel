@@ -1,0 +1,1454 @@
+{
+ "generated": "2026-10-01",
+ "plan": "before any result was seen:\n  Methods      current   the shipped band: 10th-90th percentile of the adaptive estimate's own past errors\n               sigma63   close * exp(+/-1.2816 * 63-day sigma * sqrt(h)), the \"typical 1-sigma move\" line, widened to 80%\n               vol_norm  server/volmodel.py variance forecast with normal quantiles\n               vol       server/volmodel.py variance forecast with the stock's own past standardized-return quantiles\n  Score        Gneiting-Raftery interval score for an 80% interval, in log units (width + 10x any miss); lower is better.\n               It rewards ranges that are narrow when they can be and wide when they must be. Coverage is reported\n               overall and by volatility regime (forecast daily vol / own 3-year norm: calm < 0.8, stormy > 1.25).\n  Origins      every h-th session from bar 1260 on, so outcomes do not overlap within a stock; every method must\n               have a band at the origin.\n  Samples      development: MSTR, TSLA and the 38-stock exploratory universe; held out: the 36 confirmation stocks\n               (their prices were used for the signal confirmation, never for any range or volatility rule).\n  Decision     ship `vol` if, on the HELD-OUT stocks at h = 21, its mean interval score is lower than `current`\n               with a t-statistic across stocks of at least 3, and its 80% band covers 77-83% overall.\n               Other horizons and the dev sample are reported, not used to decide.\nRound 1 failed its rule. Round 2 (range11) was chosen on all 76 used stocks and tested once on 48 fresh ones;\nsee validation/PREREGISTERED_RANGES.md.",
+ "round2": {
+  "phi": 0.92,
+  "lr_window": 756,
+  "lam": 0.97
+ },
+ "dev": {
+  "h5": {
+   "stocks": 40,
+   "origins": 9369,
+   "methods": {
+    "current": {
+     "interval_score": 0.22490011402355592,
+     "coverage": 0.7853559611484684,
+     "mean_width_pct": 0.07451429400095398
+    },
+    "sigma63": {
+     "interval_score": 0.22533789115703778,
+     "coverage": 0.8194044188280499,
+     "mean_width_pct": 0.08308440590822842,
+     "vs_current": 0.0007748058801938854,
+     "vs_current_pct": 0.0034451111043577887,
+     "t_stat": 0.5427150005351794,
+     "stocks_better": 20
+    },
+    "vol_norm": {
+     "interval_score": 0.2255939890322688,
+     "coverage": 0.813427260113139,
+     "mean_width_pct": 0.0827054805163478,
+     "vs_current": 0.0011394625719533776,
+     "vs_current_pct": 0.005066527319919593,
+     "t_stat": 0.8140751188294676,
+     "stocks_better": 15
+    },
+    "vol": {
+     "interval_score": 0.2269619162729748,
+     "coverage": 0.7996584480734337,
+     "mean_width_pct": 0.08135911327611485,
+     "vs_current": 0.0026059395806603694,
+     "vs_current_pct": 0.011587097640988411,
+     "t_stat": 1.8121800516683086,
+     "stocks_better": 15
+    },
+    "range11": {
+     "interval_score": 0.223550709093094,
+     "coverage": 0.8315722062119757,
+     "mean_width_pct": 0.08434193550094732,
+     "vs_current": -0.0009754358693883412,
+     "vs_current_pct": -0.004337195975303839,
+     "t_stat": -0.7386808299432556,
+     "stocks_better": 28
+    }
+   },
+   "by_regime": {
+    "calm": {
+     "origins": 2782,
+     "current": {
+      "coverage": 0.8328540618260244,
+      "interval_score": 0.20530723706598825
+     },
+     "sigma63": {
+      "coverage": 0.7677929547088426,
+      "interval_score": 0.2045492742292231
+     },
+     "vol_norm": {
+      "coverage": 0.7530553558590942,
+      "interval_score": 0.2038272698443694
+     },
+     "vol": {
+      "coverage": 0.7354421279654925,
+      "interval_score": 0.2060868987464238
+     },
+     "range11": {
+      "coverage": 0.7979870596693026,
+      "interval_score": 0.20196079829117117
+     }
+    },
+    "normal": {
+     "origins": 5571,
+     "current": {
+      "coverage": 0.7813677975228863,
+      "interval_score": 0.22008553414847504
+     },
+     "sigma63": {
+      "coverage": 0.8362950996230479,
+      "interval_score": 0.22113143668007104
+     },
+     "vol_norm": {
+      "coverage": 0.8300125650691079,
+      "interval_score": 0.22118024175070622
+     },
+     "vol": {
+      "coverage": 0.8178064979357387,
+      "interval_score": 0.22231254356249813
+     },
+     "range11": {
+      "coverage": 0.8420391312152217,
+      "interval_score": 0.22009509202993113
+     }
+    },
+    "stormy": {
+     "origins": 1016,
+     "current": {
+      "coverage": 0.6771653543307087,
+      "interval_score": 0.30494874412200945
+     },
+     "sigma63": {
+      "coverage": 0.8681102362204725,
+      "interval_score": 0.30532616889755154
+     },
+     "vol_norm": {
+      "coverage": 0.8877952755905512,
+      "interval_score": 0.3093971375424273
+     },
+     "vol": {
+      "coverage": 0.8759842519685039,
+      "interval_score": 0.309615414431371
+     },
+     "range11": {
+      "coverage": 0.8661417322834646,
+      "interval_score": 0.3016160383350526
+     }
+    }
+   }
+  },
+  "h10": {
+   "stocks": 40,
+   "origins": 4683,
+   "methods": {
+    "current": {
+     "interval_score": 0.33128389374515627,
+     "coverage": 0.7781336749946616,
+     "mean_width_pct": 0.1166490085873452
+    },
+    "sigma63": {
+     "interval_score": 0.32506898400757234,
+     "coverage": 0.7868887465300022,
+     "mean_width_pct": 0.12015005344542011,
+     "vs_current": -0.00627343812577672,
+     "vs_current_pct": -0.01893674351280908,
+     "t_stat": -3.202394134277455,
+     "stocks_better": 29
+    },
+    "vol_norm": {
+     "interval_score": 0.32629326639755074,
+     "coverage": 0.7909459748024771,
+     "mean_width_pct": 0.12022513664062524,
+     "vs_current": -0.004931637355301768,
+     "vs_current_pct": -0.014886438635907497,
+     "t_stat": -2.8008407082966387,
+     "stocks_better": 29
+    },
+    "vol": {
+     "interval_score": 0.3321121712377682,
+     "coverage": 0.7849669015588298,
+     "mean_width_pct": 0.12322949806331646,
+     "vs_current": 0.0016207773223428593,
+     "vs_current_pct": 0.004892412075999263,
+     "t_stat": 0.7549520990575674,
+     "stocks_better": 21
+    },
+    "range11": {
+     "interval_score": 0.3211650000497398,
+     "coverage": 0.8122998078155029,
+     "mean_width_pct": 0.12341886409006325,
+     "vs_current": -0.009904732768413372,
+     "vs_current_pct": -0.02989802086796497,
+     "t_stat": -5.8352283079981335,
+     "stocks_better": 36
+    }
+   },
+   "by_regime": {
+    "calm": {
+     "origins": 1398,
+     "current": {
+      "coverage": 0.8183118741058655,
+      "interval_score": 0.3048956043293537
+     },
+     "sigma63": {
+      "coverage": 0.7203147353361946,
+      "interval_score": 0.30688298685275545
+     },
+     "vol_norm": {
+      "coverage": 0.723175965665236,
+      "interval_score": 0.3055960702127116
+     },
+     "vol": {
+      "coverage": 0.7103004291845494,
+      "interval_score": 0.30955830949241847
+     },
+     "range11": {
+      "coverage": 0.7932761087267525,
+      "interval_score": 0.2991989346765735
+     }
+    },
+    "normal": {
+     "origins": 2777,
+     "current": {
+      "coverage": 0.7785379906373785,
+      "interval_score": 0.32472287773474323
+     },
+     "sigma63": {
+      "coverage": 0.8059056535830033,
+      "interval_score": 0.31748826247381323
+     },
+     "vol_norm": {
+      "coverage": 0.8062657544112352,
+      "interval_score": 0.3178443468004378
+     },
+     "vol": {
+      "coverage": 0.8026647461289161,
+      "interval_score": 0.3245660574507431
+     },
+     "range11": {
+      "coverage": 0.8152682751170328,
+      "interval_score": 0.3159905379094366
+     }
+    },
+    "stormy": {
+     "origins": 508,
+     "current": {
+      "coverage": 0.6653543307086615,
+      "interval_score": 0.4397696615880873
+     },
+     "sigma63": {
+      "coverage": 0.8661417322834646,
+      "interval_score": 0.4165565582628538
+     },
+     "vol_norm": {
+      "coverage": 0.8937007874015748,
+      "interval_score": 0.4294376167668177
+     },
+     "vol": {
+      "coverage": 0.8937007874015748,
+      "interval_score": 0.4354307868018779
+     },
+     "range11": {
+      "coverage": 0.8484251968503937,
+      "interval_score": 0.40990130074916575
+     }
+    }
+   }
+  },
+  "h21": {
+   "stocks": 40,
+   "origins": 2210,
+   "methods": {
+    "current": {
+     "interval_score": 0.5145164276218727,
+     "coverage": 0.7574660633484163,
+     "mean_width_pct": 0.17997184917440173
+    },
+    "sigma63": {
+     "interval_score": 0.49086002362581155,
+     "coverage": 0.7764705882352941,
+     "mean_width_pct": 0.18002010316208364,
+     "vs_current": -0.026987239112702604,
+     "vs_current_pct": -0.052451656864367424,
+     "t_stat": -5.302307683720428,
+     "stocks_better": 34
+    },
+    "vol_norm": {
+     "interval_score": 0.49281425169754656,
+     "coverage": 0.7800904977375566,
+     "mean_width_pct": 0.18210229843815426,
+     "vs_current": -0.024492894944040847,
+     "vs_current_pct": -0.047603718033355225,
+     "t_stat": -4.7601651795433915,
+     "stocks_better": 30
+    },
+    "vol": {
+     "interval_score": 0.5064458473681049,
+     "coverage": 0.7809954751131222,
+     "mean_width_pct": 0.19081794284462522,
+     "vs_current": -0.010257051469015586,
+     "vs_current_pct": -0.019935323574456747,
+     "t_stat": -2.054941485243486,
+     "stocks_better": 24
+    },
+    "range11": {
+     "interval_score": 0.482078005909966,
+     "coverage": 0.8095022624434389,
+     "mean_width_pct": 0.1880523550868897,
+     "vs_current": -0.034690220779473875,
+     "vs_current_pct": -0.06742296050645896,
+     "t_stat": -6.711906133242708,
+     "stocks_better": 36
+    }
+   },
+   "by_regime": {
+    "calm": {
+     "origins": 671,
+     "current": {
+      "coverage": 0.7988077496274217,
+      "interval_score": 0.49536002942253426
+     },
+     "sigma63": {
+      "coverage": 0.6900149031296572,
+      "interval_score": 0.4987673513020517
+     },
+     "vol_norm": {
+      "coverage": 0.7168405365126677,
+      "interval_score": 0.4937123502039862
+     },
+     "vol": {
+      "coverage": 0.7108792846497765,
+      "interval_score": 0.4983775688145748
+     },
+     "range11": {
+      "coverage": 0.7958271236959762,
+      "interval_score": 0.4734745008540096
+     }
+    },
+    "normal": {
+     "origins": 1307,
+     "current": {
+      "coverage": 0.75592960979342,
+      "interval_score": 0.49578208526534595
+     },
+     "sigma63": {
+      "coverage": 0.8071920428462127,
+      "interval_score": 0.46519774200560077
+     },
+     "vol_norm": {
+      "coverage": 0.8003060443764346,
+      "interval_score": 0.4699182715999442
+     },
+     "vol": {
+      "coverage": 0.7980107115531752,
+      "interval_score": 0.48565568104935974
+     },
+     "range11": {
+      "coverage": 0.8148431522570773,
+      "interval_score": 0.46592897630369806
+     }
+    },
+    "stormy": {
+     "origins": 232,
+     "current": {
+      "coverage": 0.646551724137931,
+      "interval_score": 0.6754635338793571
+     },
+     "sigma63": {
+      "coverage": 0.853448275862069,
+      "interval_score": 0.6125616840002015
+     },
+     "vol_norm": {
+      "coverage": 0.8491379310344828,
+      "interval_score": 0.619204001222311
+     },
+     "vol": {
+      "coverage": 0.8879310344827587,
+      "interval_score": 0.6469051675750817
+     },
+     "range11": {
+      "coverage": 0.8189655172413793,
+      "interval_score": 0.5979389265476345
+     }
+    }
+   }
+  },
+  "h42": {
+   "stocks": 40,
+   "origins": 1086,
+   "methods": {
+    "current": {
+     "interval_score": 0.7396564650590065,
+     "coverage": 0.7449355432780848,
+     "mean_width_pct": 0.2764810978242845
+    },
+    "sigma63": {
+     "interval_score": 0.6826692397797397,
+     "coverage": 0.7670349907918969,
+     "mean_width_pct": 0.2681133782405712,
+     "vs_current": -0.06093076205169442,
+     "vs_current_pct": -0.08237711009101183,
+     "t_stat": -4.691478767860613,
+     "stocks_better": 33
+    },
+    "vol_norm": {
+     "interval_score": 0.6798327017024407,
+     "coverage": 0.7780847145488029,
+     "mean_width_pct": 0.27514199443174764,
+     "vs_current": -0.0638930821861028,
+     "vs_current_pct": -0.08638210467207327,
+     "t_stat": -4.801923467986748,
+     "stocks_better": 34
+    },
+    "vol": {
+     "interval_score": 0.7230176348639403,
+     "coverage": 0.7578268876611418,
+     "mean_width_pct": 0.2921804636923367,
+     "vs_current": -0.017460551527823838,
+     "vs_current_pct": -0.02360629880579887,
+     "t_stat": -1.340143425534537,
+     "stocks_better": 24
+    },
+    "range11": {
+     "interval_score": 0.664991693875482,
+     "coverage": 0.8093922651933702,
+     "mean_width_pct": 0.28320922774272533,
+     "vs_current": -0.07622755519131423,
+     "vs_current_pct": -0.10305805301821182,
+     "t_stat": -5.75483814738318,
+     "stocks_better": 34
+    }
+   },
+   "by_regime": {
+    "calm": {
+     "origins": 327,
+     "current": {
+      "coverage": 0.7553516819571865,
+      "interval_score": 0.732984155094892
+     },
+     "sigma63": {
+      "coverage": 0.6605504587155964,
+      "interval_score": 0.7265050460167397
+     },
+     "vol_norm": {
+      "coverage": 0.7003058103975535,
+      "interval_score": 0.7076015158776074
+     },
+     "vol": {
+      "coverage": 0.691131498470948,
+      "interval_score": 0.7377664807573384
+     },
+     "range11": {
+      "coverage": 0.7737003058103975,
+      "interval_score": 0.6715960195229811
+     }
+    },
+    "normal": {
+     "origins": 649,
+     "current": {
+      "coverage": 0.7580893682588598,
+      "interval_score": 0.7025131462188958
+     },
+     "sigma63": {
+      "coverage": 0.810477657935285,
+      "interval_score": 0.6360538794962699
+     },
+     "vol_norm": {
+      "coverage": 0.8043143297380585,
+      "interval_score": 0.6403603185567606
+     },
+     "vol": {
+      "coverage": 0.7827426810477658,
+      "interval_score": 0.6795317428399089
+     },
+     "range11": {
+      "coverage": 0.8335901386748844,
+      "interval_score": 0.6390876833708489
+     }
+    },
+    "stormy": {
+     "origins": 110,
+     "current": {
+      "coverage": 0.6363636363636364,
+      "interval_score": 0.9786370040180732
+     },
+     "sigma63": {
+      "coverage": 0.8272727272727273,
+      "interval_score": 0.8273879687294936
+     },
+     "vol_norm": {
+      "coverage": 0.8545454545454545,
+      "interval_score": 0.8301706510321395
+     },
+     "vol": {
+      "coverage": 0.8090909090909091,
+      "interval_score": 0.9357401013771691
+     },
+     "range11": {
+      "coverage": 0.7727272727272727,
+      "interval_score": 0.7981924968825246
+     }
+    }
+   }
+  }
+ },
+ "held_out": {
+  "h5": {
+   "stocks": 36,
+   "origins": 9000,
+   "methods": {
+    "current": {
+     "interval_score": 0.15840282803722464,
+     "coverage": 0.7754444444444445,
+     "mean_width_pct": 0.049970119847418934
+    },
+    "sigma63": {
+     "interval_score": 0.15785259050636063,
+     "coverage": 0.8064444444444444,
+     "mean_width_pct": 0.056117705890153906,
+     "vs_current": -0.0005502375308639948,
+     "vs_current_pct": -0.0034736597678337476,
+     "t_stat": -0.5884317399854245,
+     "stocks_better": 21
+    },
+    "vol_norm": {
+     "interval_score": 0.1575124369701424,
+     "coverage": 0.8053333333333333,
+     "mean_width_pct": 0.055935573699327674,
+     "vs_current": -0.0008903910670822408,
+     "vs_current_pct": -0.005621055369497564,
+     "t_stat": -0.9123839944528068,
+     "stocks_better": 19
+    },
+    "vol": {
+     "interval_score": 0.15774342090495722,
+     "coverage": 0.79,
+     "mean_width_pct": 0.053985522266382695,
+     "vs_current": -0.0006594071322674212,
+     "vs_current_pct": -0.00416284949226071,
+     "t_stat": -0.6678357151415072,
+     "stocks_better": 18
+    },
+    "range11": {
+     "interval_score": 0.15618578295940885,
+     "coverage": 0.8214444444444444,
+     "mean_width_pct": 0.05677980854944243,
+     "vs_current": -0.0022170450778157807,
+     "vs_current_pct": -0.013996246817605905,
+     "t_stat": -2.5713155338631224,
+     "stocks_better": 26
+    }
+   },
+   "by_regime": {
+    "calm": {
+     "origins": 2717,
+     "current": {
+      "coverage": 0.8284873021715127,
+      "interval_score": 0.13618860319066964
+     },
+     "sigma63": {
+      "coverage": 0.7578211262421789,
+      "interval_score": 0.1349645398015128
+     },
+     "vol_norm": {
+      "coverage": 0.749355907250644,
+      "interval_score": 0.13503511840112095
+     },
+     "vol": {
+      "coverage": 0.7265366212734634,
+      "interval_score": 0.13632257753947544
+     },
+     "range11": {
+      "coverage": 0.7968347442031652,
+      "interval_score": 0.13372811124043393
+     }
+    },
+    "normal": {
+     "origins": 5223,
+     "current": {
+      "coverage": 0.7706299061841854,
+      "interval_score": 0.15654440234022982
+     },
+     "sigma63": {
+      "coverage": 0.8175378135171357,
+      "interval_score": 0.155974239561978
+     },
+     "vol_norm": {
+      "coverage": 0.8163890484395941,
+      "interval_score": 0.15519939608662275
+     },
+     "vol": {
+      "coverage": 0.8026038675090944,
+      "interval_score": 0.1556119551254425
+     },
+     "range11": {
+      "coverage": 0.8236645605973578,
+      "interval_score": 0.15482353302854118
+     }
+    },
+    "stormy": {
+     "origins": 1060,
+     "current": {
+      "coverage": 0.6632075471698113,
+      "interval_score": 0.22449962645561505
+     },
+     "sigma63": {
+      "coverage": 0.8764150943396226,
+      "interval_score": 0.22577472328709844
+     },
+     "vol_norm": {
+      "coverage": 0.8943396226415095,
+      "interval_score": 0.22652365120283513
+     },
+     "vol": {
+      "coverage": 0.8905660377358491,
+      "interval_score": 0.22315198429214522
+     },
+     "range11": {
+      "coverage": 0.8735849056603774,
+      "interval_score": 0.2204617503644812
+     }
+    }
+   }
+  },
+  "h10": {
+   "stocks": 36,
+   "origins": 4500,
+   "methods": {
+    "current": {
+     "interval_score": 0.2274752504174415,
+     "coverage": 0.7622222222222222,
+     "mean_width_pct": 0.07526606377014919
+    },
+    "sigma63": {
+     "interval_score": 0.22402237054726706,
+     "coverage": 0.7813333333333333,
+     "mean_width_pct": 0.08043512505120534,
+     "vs_current": -0.003452879870174404,
+     "vs_current_pct": -0.015179145264541963,
+     "t_stat": -2.01185519035329,
+     "stocks_better": 23
+    },
+    "vol_norm": {
+     "interval_score": 0.22432866718690014,
+     "coverage": 0.7795555555555556,
+     "mean_width_pct": 0.08063120291576191,
+     "vs_current": -0.0031465832305413396,
+     "vs_current_pct": -0.01383263992353903,
+     "t_stat": -1.8673318127767422,
+     "stocks_better": 21
+    },
+    "vol": {
+     "interval_score": 0.22624345938203372,
+     "coverage": 0.7673333333333333,
+     "mean_width_pct": 0.07884246831486239,
+     "vs_current": -0.0012317910354077855,
+     "vs_current_pct": -0.0054150551901682355,
+     "t_stat": -0.7737066513347834,
+     "stocks_better": 16
+    },
+    "range11": {
+     "interval_score": 0.2208873300071157,
+     "coverage": 0.8042222222222222,
+     "mean_width_pct": 0.08225140980461557,
+     "vs_current": -0.006587920410325814,
+     "vs_current_pct": -0.028961042567207964,
+     "t_stat": -4.434058018385161,
+     "stocks_better": 31
+    }
+   },
+   "by_regime": {
+    "calm": {
+     "origins": 1363,
+     "current": {
+      "coverage": 0.8077769625825385,
+      "interval_score": 0.19867330707353154
+     },
+     "sigma63": {
+      "coverage": 0.7131327953044754,
+      "interval_score": 0.19774792059432816
+     },
+     "vol_norm": {
+      "coverage": 0.7087307410124725,
+      "interval_score": 0.19849609414244118
+     },
+     "vol": {
+      "coverage": 0.6940572267057961,
+      "interval_score": 0.20157268544072696
+     },
+     "range11": {
+      "coverage": 0.7791636096845195,
+      "interval_score": 0.193093832468983
+     }
+    },
+    "normal": {
+     "origins": 2611,
+     "current": {
+      "coverage": 0.7583301417081578,
+      "interval_score": 0.22455449713820155
+     },
+     "sigma63": {
+      "coverage": 0.7993106089620835,
+      "interval_score": 0.21955356060706235
+     },
+     "vol_norm": {
+      "coverage": 0.7943316736882421,
+      "interval_score": 0.2197672874947249
+     },
+     "vol": {
+      "coverage": 0.7820758330141708,
+      "interval_score": 0.2217267707940247
+     },
+     "range11": {
+      "coverage": 0.8062045193412486,
+      "interval_score": 0.21900285066733868
+     }
+    },
+    "stormy": {
+     "origins": 526,
+     "current": {
+      "coverage": 0.6634980988593155,
+      "interval_score": 0.3166066869000361
+     },
+     "sigma63": {
+      "coverage": 0.8688212927756654,
+      "interval_score": 0.31428879267603194
+     },
+     "vol_norm": {
+      "coverage": 0.8897338403041825,
+      "interval_score": 0.31390957866193286
+     },
+     "vol": {
+      "coverage": 0.8840304182509505,
+      "interval_score": 0.312592012205784
+     },
+     "range11": {
+      "coverage": 0.8593155893536122,
+      "interval_score": 0.3022616887535653
+     }
+    }
+   }
+  },
+  "h21": {
+   "stocks": 36,
+   "origins": 2124,
+   "methods": {
+    "current": {
+     "interval_score": 0.3381975532856563,
+     "coverage": 0.748587570621469,
+     "mean_width_pct": 0.10893907783706927
+    },
+    "sigma63": {
+     "interval_score": 0.3301247606187117,
+     "coverage": 0.7777777777777778,
+     "mean_width_pct": 0.11803500296305078,
+     "vs_current": -0.008072792666944521,
+     "vs_current_pct": -0.023870050473505024,
+     "t_stat": -2.5415185523349453,
+     "stocks_better": 21
+    },
+    "vol_norm": {
+     "interval_score": 0.32761466248162385,
+     "coverage": 0.782015065913371,
+     "mean_width_pct": 0.11904881079889051,
+     "vs_current": -0.0105828908040324,
+     "vs_current_pct": -0.03129203834036502,
+     "t_stat": -3.3981660536259595,
+     "stocks_better": 28
+    },
+    "vol": {
+     "interval_score": 0.33338502115015584,
+     "coverage": 0.762241054613936,
+     "mean_width_pct": 0.11390459296964012,
+     "vs_current": -0.004812532135500467,
+     "vs_current_pct": -0.014229943678615539,
+     "t_stat": -1.937762429854307,
+     "stocks_better": 23
+    },
+    "range11": {
+     "interval_score": 0.32358163121005246,
+     "coverage": 0.8116760828625236,
+     "mean_width_pct": 0.12264122011816417,
+     "vs_current": -0.014615922075603851,
+     "vs_current_pct": -0.04321711358821869,
+     "t_stat": -5.771468069372608,
+     "stocks_better": 32
+    }
+   },
+   "by_regime": {
+    "calm": {
+     "origins": 664,
+     "current": {
+      "coverage": 0.7906626506024096,
+      "interval_score": 0.29853911649423337
+     },
+     "sigma63": {
+      "coverage": 0.7183734939759037,
+      "interval_score": 0.2979436830581415
+     },
+     "vol_norm": {
+      "coverage": 0.7243975903614458,
+      "interval_score": 0.29170916095985105
+     },
+     "vol": {
+      "coverage": 0.7033132530120482,
+      "interval_score": 0.30120120231050324
+     },
+     "range11": {
+      "coverage": 0.8192771084337349,
+      "interval_score": 0.286833785000729
+     }
+    },
+    "normal": {
+     "origins": 1217,
+     "current": {
+      "coverage": 0.7387017255546425,
+      "interval_score": 0.33653254088673573
+     },
+     "sigma63": {
+      "coverage": 0.7912900575184881,
+      "interval_score": 0.32159761980021506
+     },
+     "vol_norm": {
+      "coverage": 0.7929334428923582,
+      "interval_score": 0.3219148917888196
+     },
+     "vol": {
+      "coverage": 0.7699260476581758,
+      "interval_score": 0.3276916697443806
+     },
+     "range11": {
+      "coverage": 0.8044371405094495,
+      "interval_score": 0.32020990769517277
+     }
+    },
+    "stormy": {
+     "origins": 243,
+     "current": {
+      "coverage": 0.6831275720164609,
+      "interval_score": 0.4549034056271834
+     },
+     "sigma63": {
+      "coverage": 0.8724279835390947,
+      "interval_score": 0.46076577245545697
+     },
+     "vol_norm": {
+      "coverage": 0.8847736625514403,
+      "interval_score": 0.45427257994499826
+     },
+     "vol": {
+      "coverage": 0.8847736625514403,
+      "interval_score": 0.4498412531269366
+     },
+     "range11": {
+      "coverage": 0.8271604938271605,
+      "interval_score": 0.4408818674265105
+     }
+    }
+   }
+  },
+  "h42": {
+   "stocks": 36,
+   "origins": 1044,
+   "methods": {
+    "current": {
+     "interval_score": 0.49272513008295415,
+     "coverage": 0.7270114942528736,
+     "mean_width_pct": 0.15298796922987726
+    },
+    "sigma63": {
+     "interval_score": 0.4704300647204619,
+     "coverage": 0.7710727969348659,
+     "mean_width_pct": 0.1704667811010283,
+     "vs_current": -0.022295065362492216,
+     "vs_current_pct": -0.04524848440090455,
+     "t_stat": -1.9551801771676343,
+     "stocks_better": 25
+    },
+    "vol_norm": {
+     "interval_score": 0.46366011306369953,
+     "coverage": 0.7911877394636015,
+     "mean_width_pct": 0.17567201839115487,
+     "vs_current": -0.029065017019254562,
+     "vs_current_pct": -0.05898829843397928,
+     "t_stat": -2.9329744418939763,
+     "stocks_better": 28
+    },
+    "vol": {
+     "interval_score": 0.471543052889051,
+     "coverage": 0.7519157088122606,
+     "mean_width_pct": 0.16386915625590967,
+     "vs_current": -0.02118207719390304,
+     "vs_current_pct": -0.04298964250176741,
+     "t_stat": -2.103923129094934,
+     "stocks_better": 23
+    },
+    "range11": {
+     "interval_score": 0.46682385722101427,
+     "coverage": 0.8132183908045977,
+     "mean_width_pct": 0.1797428403213606,
+     "vs_current": -0.025901272861939818,
+     "vs_current_pct": -0.05256738753629054,
+     "t_stat": -3.122493221489549,
+     "stocks_better": 29
+    }
+   },
+   "by_regime": {
+    "calm": {
+     "origins": 335,
+     "current": {
+      "coverage": 0.7701492537313432,
+      "interval_score": 0.4222133115640986
+     },
+     "sigma63": {
+      "coverage": 0.7104477611940299,
+      "interval_score": 0.4253848188545982
+     },
+     "vol_norm": {
+      "coverage": 0.7582089552238805,
+      "interval_score": 0.4120236206361912
+     },
+     "vol": {
+      "coverage": 0.7074626865671642,
+      "interval_score": 0.42385423184454407
+     },
+     "range11": {
+      "coverage": 0.844776119402985,
+      "interval_score": 0.41565032049162925
+     }
+    },
+    "normal": {
+     "origins": 592,
+     "current": {
+      "coverage": 0.7246621621621622,
+      "interval_score": 0.47908053688228514
+     },
+     "sigma63": {
+      "coverage": 0.8006756756756757,
+      "interval_score": 0.4532866728684039
+     },
+     "vol_norm": {
+      "coverage": 0.8040540540540541,
+      "interval_score": 0.4517868605881111
+     },
+     "vol": {
+      "coverage": 0.7635135135135135,
+      "interval_score": 0.4658431013725471
+     },
+     "range11": {
+      "coverage": 0.8108108108108109,
+      "interval_score": 0.4500473848017383
+     }
+    },
+    "stormy": {
+     "origins": 117,
+     "current": {
+      "coverage": 0.6153846153846154,
+      "interval_score": 0.7636572529770792
+     },
+     "sigma63": {
+      "coverage": 0.7948717948717948,
+      "interval_score": 0.6861484009724503
+     },
+     "vol_norm": {
+      "coverage": 0.8205128205128205,
+      "interval_score": 0.6715848175830466
+     },
+     "vol": {
+      "coverage": 0.8205128205128205,
+      "interval_score": 0.6369287481683689
+     },
+     "range11": {
+      "coverage": 0.7350427350427351,
+      "interval_score": 0.6982324595847357
+     }
+    }
+   }
+  }
+ },
+ "fresh": {
+  "h5": {
+   "stocks": 48,
+   "origins": 11447,
+   "methods": {
+    "current": {
+     "interval_score": 0.18053500214670037,
+     "coverage": 0.7874552284441338,
+     "mean_width_pct": 0.059091900538172266
+    },
+    "sigma63": {
+     "interval_score": 0.1771612635273396,
+     "coverage": 0.8092076526600857,
+     "mean_width_pct": 0.06355248426812339,
+     "vs_current": -0.003508249975449107,
+     "vs_current_pct": -0.019432519642913062,
+     "t_stat": -1.9198926338365658,
+     "stocks_better": 32
+    },
+    "vol_norm": {
+     "interval_score": 0.1782394096759149,
+     "coverage": 0.8028304359220757,
+     "mean_width_pct": 0.0632530503342048,
+     "vs_current": -0.0023580122375116102,
+     "vs_current_pct": -0.013061246902113311,
+     "t_stat": -1.3011558537368495,
+     "stocks_better": 27
+    },
+    "vol": {
+     "interval_score": 0.17933171346575258,
+     "coverage": 0.7837861448414432,
+     "mean_width_pct": 0.06122547635782927,
+     "vs_current": -0.0012519588374653478,
+     "vs_current_pct": -0.006934715277251458,
+     "t_stat": -0.7300044819932356,
+     "stocks_better": 23
+    },
+    "range11": {
+     "interval_score": 0.17620564871682157,
+     "coverage": 0.8211758539355289,
+     "mean_width_pct": 0.0645711034102283,
+     "vs_current": -0.004453385011630939,
+     "vs_current_pct": -0.02466770963346031,
+     "t_stat": -2.573750762502121,
+     "stocks_better": 35
+    }
+   },
+   "by_regime": {
+    "calm": {
+     "origins": 3429,
+     "current": {
+      "coverage": 0.8431029454651502,
+      "interval_score": 0.17004198339072554
+     },
+     "sigma63": {
+      "coverage": 0.7646544181977253,
+      "interval_score": 0.1642387338150506
+     },
+     "vol_norm": {
+      "coverage": 0.7486147564887722,
+      "interval_score": 0.16463382015722008
+     },
+     "vol": {
+      "coverage": 0.7252843394575678,
+      "interval_score": 0.1669988700740912
+     },
+     "range11": {
+      "coverage": 0.7973170020414115,
+      "interval_score": 0.16318804085134556
+     }
+    },
+    "normal": {
+     "origins": 6676,
+     "current": {
+      "coverage": 0.7759137207908927,
+      "interval_score": 0.17447486203257265
+     },
+     "sigma63": {
+      "coverage": 0.8190533253445177,
+      "interval_score": 0.17212265840772256
+     },
+     "vol_norm": {
+      "coverage": 0.8114140203714799,
+      "interval_score": 0.17184823161184662
+     },
+     "vol": {
+      "coverage": 0.7935889754343919,
+      "interval_score": 0.1726445197555799
+     },
+     "range11": {
+      "coverage": 0.8233972438585979,
+      "interval_score": 0.1711363750618418
+     }
+    },
+    "stormy": {
+     "origins": 1342,
+     "current": {
+      "coverage": 0.702682563338301,
+      "interval_score": 0.23749331564607035
+     },
+     "sigma63": {
+      "coverage": 0.8740685543964233,
+      "interval_score": 0.23524552743345165
+     },
+     "vol_norm": {
+      "coverage": 0.8986587183308494,
+      "interval_score": 0.2447975849481386
+     },
+     "vol": {
+      "coverage": 0.8845007451564829,
+      "interval_score": 0.2441104207676301
+     },
+     "range11": {
+      "coverage": 0.8710879284649776,
+      "interval_score": 0.23468541644510932
+     }
+    }
+   }
+  },
+  "h10": {
+   "stocks": 48,
+   "origins": 5722,
+   "methods": {
+    "current": {
+     "interval_score": 0.25725830418135637,
+     "coverage": 0.7778748689269486,
+     "mean_width_pct": 0.08647839105162139
+    },
+    "sigma63": {
+     "interval_score": 0.25024904619229515,
+     "coverage": 0.7965746242572527,
+     "mean_width_pct": 0.09147453931041956,
+     "vs_current": -0.007274740119734797,
+     "vs_current_pct": -0.028277960328178205,
+     "t_stat": -2.0570572963117626,
+     "stocks_better": 30
+    },
+    "vol_norm": {
+     "interval_score": 0.2518755046948411,
+     "coverage": 0.7941279272981475,
+     "mean_width_pct": 0.09148914105652106,
+     "vs_current": -0.005715091368616553,
+     "vs_current_pct": -0.022215381489056434,
+     "t_stat": -1.5591731565337554,
+     "stocks_better": 29
+    },
+    "vol": {
+     "interval_score": 0.2552732574672442,
+     "coverage": 0.7794477455435163,
+     "mean_width_pct": 0.09012655072143733,
+     "vs_current": -0.0023063384056922066,
+     "vs_current_pct": -0.00896506883628656,
+     "t_stat": -0.6876864569908602,
+     "stocks_better": 25
+    },
+    "range11": {
+     "interval_score": 0.24807487072785236,
+     "coverage": 0.8210415938483048,
+     "mean_width_pct": 0.0940418142173506,
+     "vs_current": -0.009440617719045608,
+     "vs_current_pct": -0.036697037823861134,
+     "t_stat": -3.0841591355575715,
+     "stocks_better": 37
+    }
+   },
+   "by_regime": {
+    "calm": {
+     "origins": 1725,
+     "current": {
+      "coverage": 0.8272463768115942,
+      "interval_score": 0.24555697143307412
+     },
+     "sigma63": {
+      "coverage": 0.7321739130434782,
+      "interval_score": 0.23789115897813326
+     },
+     "vol_norm": {
+      "coverage": 0.7298550724637681,
+      "interval_score": 0.2379412096375203
+     },
+     "vol": {
+      "coverage": 0.7176811594202899,
+      "interval_score": 0.24271989225240592
+     },
+     "range11": {
+      "coverage": 0.7982608695652174,
+      "interval_score": 0.23497044813887105
+     }
+    },
+    "normal": {
+     "origins": 3331,
+     "current": {
+      "coverage": 0.7640348243770639,
+      "interval_score": 0.24904967148904772
+     },
+     "sigma63": {
+      "coverage": 0.8123686580606424,
+      "interval_score": 0.2424777490411233
+     },
+     "vol_norm": {
+      "coverage": 0.8048634043830681,
+      "interval_score": 0.24253966225861948
+     },
+     "vol": {
+      "coverage": 0.7871510057039928,
+      "interval_score": 0.24535181792109273
+     },
+     "range11": {
+      "coverage": 0.8213749624737317,
+      "interval_score": 0.24108779201831648
+     }
+    },
+    "stormy": {
+     "origins": 666,
+     "current": {
+      "coverage": 0.7192192192192193,
+      "interval_score": 0.32862129890938474
+     },
+     "sigma63": {
+      "coverage": 0.8843843843843844,
+      "interval_score": 0.3211252417703471
+     },
+     "vol_norm": {
+      "coverage": 0.9069069069069069,
+      "interval_score": 0.33465981419774316
+     },
+     "vol": {
+      "coverage": 0.9009009009009009,
+      "interval_score": 0.33740969909461166
+     },
+     "range11": {
+      "coverage": 0.8783783783783784,
+      "interval_score": 0.31696239046877844
+     }
+    }
+   }
+  },
+  "h21": {
+   "stocks": 48,
+   "origins": 2701,
+   "methods": {
+    "current": {
+     "interval_score": 0.3634744666387264,
+     "coverage": 0.7645316549426139,
+     "mean_width_pct": 0.1270253446199911
+    },
+    "sigma63": {
+     "interval_score": 0.3464371988305936,
+     "coverage": 0.7993335801554979,
+     "mean_width_pct": 0.13562180845684443,
+     "vs_current": -0.017665056877775757,
+     "vs_current_pct": -0.0486005441899,
+     "t_stat": -2.562140001581882,
+     "stocks_better": 32
+    },
+    "vol_norm": {
+     "interval_score": 0.34920181113178655,
+     "coverage": 0.8056275453535727,
+     "mean_width_pct": 0.1370858503751183,
+     "vs_current": -0.014758301708353091,
+     "vs_current_pct": -0.04060340701461715,
+     "t_stat": -2.011733906615993,
+     "stocks_better": 29
+    },
+    "vol": {
+     "interval_score": 0.3566934647070794,
+     "coverage": 0.7811921510551647,
+     "mean_width_pct": 0.13610777808740265,
+     "vs_current": -0.006721925811682828,
+     "vs_current_pct": -0.01849352961115712,
+     "t_stat": -1.0901842041667034,
+     "stocks_better": 27
+    },
+    "range11": {
+     "interval_score": 0.3448198105386846,
+     "coverage": 0.8337652721214365,
+     "mean_width_pct": 0.1420101662770143,
+     "vs_current": -0.01926118859483126,
+     "vs_current_pct": -0.05299186149979503,
+     "t_stat": -2.989031263193158,
+     "stocks_better": 37
+    }
+   },
+   "by_regime": {
+    "calm": {
+     "origins": 827,
+     "current": {
+      "coverage": 0.8198307134220073,
+      "interval_score": 0.3450999856835743
+     },
+     "sigma63": {
+      "coverage": 0.7484885126964933,
+      "interval_score": 0.32908420133760696
+     },
+     "vol_norm": {
+      "coverage": 0.7678355501813785,
+      "interval_score": 0.3293927897472135
+     },
+     "vol": {
+      "coverage": 0.7388149939540508,
+      "interval_score": 0.3370196556839737
+     },
+     "range11": {
+      "coverage": 0.8428053204353083,
+      "interval_score": 0.3340341406908273
+     }
+    },
+    "normal": {
+     "origins": 1563,
+     "current": {
+      "coverage": 0.746001279590531,
+      "interval_score": 0.35493195216399614
+     },
+     "sigma63": {
+      "coverage": 0.8055022392834293,
+      "interval_score": 0.3372582497358008
+     },
+     "vol_norm": {
+      "coverage": 0.8061420345489443,
+      "interval_score": 0.3384992960684319
+     },
+     "vol": {
+      "coverage": 0.7779910428662828,
+      "interval_score": 0.3466096050588123
+     },
+     "range11": {
+      "coverage": 0.8195777351247601,
+      "interval_score": 0.3351011388737524
+     }
+    },
+    "stormy": {
+     "origins": 311,
+     "current": {
+      "coverage": 0.7106109324758842,
+      "interval_score": 0.45526754018828935
+     },
+     "sigma63": {
+      "coverage": 0.9035369774919614,
+      "interval_score": 0.4387125247529764
+     },
+     "vol_norm": {
+      "coverage": 0.9035369774919614,
+      "interval_score": 0.45566512858858854
+     },
+     "vol": {
+      "coverage": 0.909967845659164,
+      "interval_score": 0.45968803928055185
+     },
+     "range11": {
+      "coverage": 0.8810289389067524,
+      "interval_score": 0.4223440316848808
+     }
+    }
+   }
+  },
+  "h42": {
+   "stocks": 48,
+   "origins": 1328,
+   "methods": {
+    "current": {
+     "interval_score": 0.5075752027407395,
+     "coverage": 0.7658132530120482,
+     "mean_width_pct": 0.18823540270218597
+    },
+    "sigma63": {
+     "interval_score": 0.4754722724506468,
+     "coverage": 0.8004518072289156,
+     "mean_width_pct": 0.20091721745022317,
+     "vs_current": -0.03394619651773586,
+     "vs_current_pct": -0.06687914684255168,
+     "t_stat": -3.0166510455706015,
+     "stocks_better": 37
+    },
+    "vol_norm": {
+     "interval_score": 0.4763375344532548,
+     "coverage": 0.8147590361445783,
+     "mean_width_pct": 0.20682250312372188,
+     "vs_current": -0.03362455404276296,
+     "vs_current_pct": -0.0662454624678302,
+     "t_stat": -3.231863884479855,
+     "stocks_better": 35
+    },
+    "vol": {
+     "interval_score": 0.4963405921810085,
+     "coverage": 0.7733433734939759,
+     "mean_width_pct": 0.20503913041731475,
+     "vs_current": -0.012720958527194424,
+     "vs_current_pct": -0.025062214344801367,
+     "t_stat": -1.413534076830059,
+     "stocks_better": 28
+    },
+    "range11": {
+     "interval_score": 0.47409555026508743,
+     "coverage": 0.8456325301204819,
+     "mean_width_pct": 0.2120232579959044,
+     "vs_current": -0.03495227987541764,
+     "vs_current_pct": -0.06886128338556886,
+     "t_stat": -3.8746948365415133,
+     "stocks_better": 40
+    }
+   },
+   "by_regime": {
+    "calm": {
+     "origins": 398,
+     "current": {
+      "coverage": 0.8291457286432161,
+      "interval_score": 0.4837048768481197
+     },
+     "sigma63": {
+      "coverage": 0.7386934673366834,
+      "interval_score": 0.43200548091499746
+     },
+     "vol_norm": {
+      "coverage": 0.8115577889447236,
+      "interval_score": 0.42714547130209124
+     },
+     "vol": {
+      "coverage": 0.7512562814070352,
+      "interval_score": 0.45133552880079164
+     },
+     "range11": {
+      "coverage": 0.8844221105527639,
+      "interval_score": 0.44828005605534066
+     }
+    },
+    "normal": {
+     "origins": 764,
+     "current": {
+      "coverage": 0.7421465968586387,
+      "interval_score": 0.49256401003673717
+     },
+     "sigma63": {
+      "coverage": 0.8102094240837696,
+      "interval_score": 0.46425422137601713
+     },
+     "vol_norm": {
+      "coverage": 0.8010471204188482,
+      "interval_score": 0.46034725356363987
+     },
+     "vol": {
+      "coverage": 0.7617801047120419,
+      "interval_score": 0.48808822511772204
+     },
+     "range11": {
+      "coverage": 0.824607329842932,
+      "interval_score": 0.45722112567889023
+     }
+    },
+    "stormy": {
+     "origins": 166,
+     "current": {
+      "coverage": 0.7228915662650602,
+      "interval_score": 0.6338941240125502
+     },
+     "sigma63": {
+      "coverage": 0.9036144578313253,
+      "interval_score": 0.6313178992711623
+     },
+     "vol_norm": {
+      "coverage": 0.8855421686746988,
+      "interval_score": 0.6678737738136695
+     },
+     "vol": {
+      "coverage": 0.8795180722891566,
+      "interval_score": 0.6422250720706304
+     },
+     "range11": {
+      "coverage": 0.8493975903614458,
+      "interval_score": 0.6136535447189059
+     }
+    }
+   }
+  }
+ },
+ "round1_decision": {
+  "ship": false,
+  "method": "vol",
+  "rule": "h=21: interval score below current with t <= -3 across stocks, coverage 77-83%",
+  "t_stat": -1.937762429854307,
+  "coverage": 0.762241054613936,
+  "stormy_coverage": 0.8847736625514403,
+  "improvement_pct": 0.014229943678615539,
+  "stocks_better": 23,
+  "stocks": 36
+ },
+ "decision": {
+  "ship": false,
+  "method": "range11",
+  "rule": "h=21: interval score below current with t <= -3 across stocks, coverage 77-83%, stormy-regime coverage 72-88%",
+  "t_stat": -2.989031263193158,
+  "coverage": 0.8337652721214365,
+  "stormy_coverage": 0.8810289389067524,
+  "improvement_pct": 0.05299186149979503,
+  "stocks_better": 37,
+  "stocks": 48
+ },
+ "seconds": 12
+}

@@ -115,12 +115,16 @@ async def remove_desk(desk_id: str, request: Request):
 @app.get("/api/overview")
 async def overview():
     engine, desks_ = app.state.engine, app.state.registry.all()
-    missing = [d for d in desks_ if d.id not in engine.snapshots]
-    if missing:
-        try:
-            await asyncio.wait_for(asyncio.gather(*(engine.refresh(d) for d in missing), return_exceptions=True), 45)
-        except asyncio.TimeoutError:
-            pass
+    # Never hold the request while desks warm up: a long-held request starves the browser's ~6 connections
+    # per site and the desk page queues behind it. Warm in the background; cards show "pending" until done.
+    warming = app.state.__dict__.setdefault("warming", {})
+    for d in desks_:
+        if d.id not in engine.snapshots and (d.id not in warming or warming[d.id].done()):
+            warming[d.id] = asyncio.create_task(engine.refresh(d))
+            warming[d.id].add_done_callback(lambda t: t.cancelled() or t.exception())   # a failed warm-up retries next poll
+    pending = [warming[d.id] for d in desks_ if d.id not in engine.snapshots and d.id in warming]
+    if pending:
+        await asyncio.wait(pending, timeout=3)
 
     async def live(d):
         snap = dict(engine.snapshots.get(d.id) or {**d.public(), "pending": True})
@@ -218,6 +222,20 @@ async def stream(desk: str = "mstr"):
     )
 
 
+# ---------------------------------------------------------------- crypto
+
+@app.get("/api/crypto")
+async def crypto(symbol: str = "SOL"):
+    from . import crypto_live
+    try:
+        return await crypto_live.build(symbol)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        log.warning("crypto %s failed", symbol, exc_info=True)
+        raise HTTPException(status_code=503, detail="The crypto feeds are not answering. Try again in a moment.") from exc
+
+
 # ---------------------------------------------------------------- alerts, settings, events
 
 @app.get("/api/alerts")
@@ -300,11 +318,15 @@ async def delete_custom_event(event_id: str, request: Request):
 
 # ---------------------------------------------------------------- the built UI
 
+NO_CACHE = {"Cache-Control": "no-cache"}            # always revalidate the page, so an update shows on reload
+IMMUTABLE = {"Cache-Control": "public, max-age=31536000, immutable"}   # hashed bundle names change on every build
+
+
 @app.get("/")
 async def index():
     page = DIST / "index.html"
     if page.exists():
-        return FileResponse(page)
+        return FileResponse(page, headers=NO_CACHE)
     return HTMLResponse(
         "<p>KEEL is up, and the interface has not been built yet. "
         "From the web folder, run npm install and npm run build.</p>"
@@ -319,8 +341,9 @@ async def spa(path: str):
         raise HTTPException(status_code=404)
     candidate = (DIST / path).resolve()
     if candidate.is_file() and candidate.is_relative_to(DIST.resolve()):
-        return FileResponse(candidate)
+        hashed = candidate.parent.name == "assets"
+        return FileResponse(candidate, headers=IMMUTABLE if hashed else NO_CACHE)
     page = DIST / "index.html"
     if page.exists():
-        return FileResponse(page)
+        return FileResponse(page, headers=NO_CACHE)
     raise HTTPException(status_code=404)

@@ -121,6 +121,8 @@ export type Model = {
   oracle?: Oracle | null;
   pricemap?: PriceMap | null;
   event_impact?: EventsPayload | null;
+  scorecard?: ScoreRow[] | null;
+  swing_stance?: SwingStance | null;
   stress?: Record<string, StressRange> | null;
   signals?: SignalTape | null;
   reconciliation?: Reconciliation | null;
@@ -228,7 +230,7 @@ export type ChartPayload = {
   vwap: Point[];
   atr_band?: { upper: Point[]; lower: Point[]; mult: number };
   gap_levels?: { date: string; direction: "up" | "down"; level: number; size_atr: number }[];
-  call_markers?: Record<DialName, { time: string | number; side: "buy" | "sell" }[]>;
+  call_markers?: Record<string, { time: string | number; side: "buy" | "sell"; grade?: Grade | SwingGrade | null }[]>;
 };
 
 export type FactorLink = {
@@ -271,7 +273,7 @@ export type Dashboard = {
 
 export type RangeKey = "1D" | "5D" | "1M" | "6M" | "1Y" | "5Y" | "10Y";
 export type HorizonKey = "m1" | "q1";
-export type Layers = { trend: boolean; ma: boolean; targets: boolean; parity: boolean; signals: boolean; range: boolean; atr: boolean; gaps: boolean };
+export type Layers = { trend: boolean; ma: boolean; targets: boolean; parity: boolean; signals: boolean; range: boolean; atr: boolean; gaps: boolean; swing: "off" | "weekly" | "monthly" };
 
 export type TradeStats = {
   trades: number; win_rate: number | null; expectancy_r: number | null;
@@ -301,9 +303,16 @@ export type Swing = {
   paper_position: { entry_date: string; stop: number; target: number } | null;
   paper_pending_exit: string | null;
 };
+export type VolRange = {
+  low: number; high: number; model: string; regime: "calm" | "normal" | "stormy" | null; vol_ratio: number | null;
+  tested: null | { stocks: number; origins: number; passed: boolean; improvement: number; t: number; stocks_better: number;
+    coverage: number; shipped_coverage: number; regime_coverage: number | null; regime_shipped_coverage: number | null; regime_n: number | null;
+    decision_t: number; decision_coverage: number };
+};
 export type SwingForecast = {
   sessions: number; as_of?: string; target_date?: string; one_sigma_low?: number; one_sigma_high?: number; price: number; selected: string; low: number | null; high: number | null;
   measured_coverage: number | null; coverage_n: number;
+  vol_range?: VolRange;
   evaluation: Record<string, { mape: number | null; n: number; direction_accuracy: number | null }>;
 };
 
@@ -330,14 +339,32 @@ export type SignalRow = {
     trades: { n: number; mean_r: number | null; win_rate: number | null; null_median: number | null; p_vs_null: number | null };
     confirm?: { trades: number; mean_r: number; null_median: number; p: number } | null } | null;
 };
-export type SignalFire = { date: string; id: string; name: string; side: "BUY" | "SELL"; close: number; atr14: number; plain: string };
+export type Grade = "high" | "good" | "fair" | "low";
+export type Odds = { p: number; r: number; band: string; ratio: number; grade: Grade; n: number };
+export type ConfidenceBand = { band: string; from: number; to: number; win: number; r: number; calls: number; every_day_win: number };
+export type Confidence = {
+  buy: Odds | null; sell: Odds | null; stocks: number; barrier: { up_atr: number; down_atr: number; sessions: number };
+  tested: { passed: boolean; rule: string; difference: number; ci: [number, number]; p: number; stormy_win: number; stormy_ci: [number, number] };
+  table: { buy: ConfidenceBand[]; sell: ConfidenceBand[] }; grades: [number, Grade][];
+};
+export type SwingGrade = "strong_bull" | "bull" | "neutral" | "bear" | "strong_bear";
+export type SwingVote = { id: string; label: string; vote: number; in_blend: boolean; years_positive: number | null; years: number | null; spread: number | null; note: string | null };
+export type SwingLevel = { score: number; n: number; up: number; excess: number; median: number; lift: number; grade: SwingGrade };
+export type SwingHorizon = { sessions: number; score: number; up: number; base_up: number; lift: number; excess: number; n: number; grade: SwingGrade;
+  votes: SwingVote[]; levels: SwingLevel[] };
+export type SwingStance = { as_of: string; version: string; horizons: { weekly?: SwingHorizon; monthly?: SwingHorizon };
+  tested: Record<"weekly" | "monthly", { passed: boolean; top_minus_bottom: number; ci: [number, number]; p: number; stocks: number }>;
+  calls: Record<"weekly" | "monthly", { time: string; side: "buy" | "sell"; grade: SwingGrade; up: number }[]> };
+export type ScoreRow = { rank: number; tier: "proven" | "measured" | "no_edge" | "untested"; tier_label: string; name: string;
+  where: string; claim: string; accuracy: string; use: string };
+export type SignalFire = { date: string; id: string; name: string; side: "BUY" | "SELL"; close: number; atr14: number; plain: string; odds?: Odds | null };
 export type SignalLogDay = { date: string; close: number; change_pct: number; sessions_ago: number;
-  fires: { id: string; name: string; family: string; side: "BUY" | "SELL"; plain: string }[] };
+  fires: { id: string; name: string; family: string; side: "BUY" | "SELL"; plain: string; odds?: Odds | null }[] };
 export type DialName = "strict" | "balanced" | "active";
 export type DialSideEvidence = { calls_per_year: number; share_of_days: number; n: number; edge: number | null;
   ci95: [number, number] | null; alpha_edge: number | null; t: number | null; focus_n: number | null; focus_edge: number | null };
 export type DialSetting = {
-  state: "buy" | "sell" | "neutral"; since: number; rule: string; calls_1y: number;
+  state: "buy" | "sell" | "neutral"; since: number; rule: string; calls_1y: number; odds?: Odds | null;
   last_call: { date: string; side: "buy" | "sell"; sessions_ago: number } | null;
   drivers: { id: string; name: string; family: string; age: number }[];
   evidence: { rule: string; buy: DialSideEvidence; sell: DialSideEvidence } | null;
@@ -360,6 +387,7 @@ export type SignalTape = {
   generic_plan: { reference: number; atr14: number; stop: number; target: number; risk_pct: number; rule: string };
   dial: Dial; log: SignalLogDay[]; provisional?: { date: string; volume_basis: "scaled" | "assumed"; volume_scale: number | null };
   evidence: TapeEvidence | null; note: string; journal?: { logged: number; restated: number };
+  confidence?: Confidence | null;
 };
 export type Reconciliation = {
   calls: { source: string; call: string; direction: number }[]; disagree: boolean; note: string;
@@ -423,6 +451,7 @@ export type StressRange = { sessions: number; factor: number; events: { title: s
 export type DeskCard = DeskMeta & {
   pending?: boolean; price?: number | null; change?: number | null; change_pct?: number | null; session?: string | null; as_of?: string;
   dial?: Record<DialName, "buy" | "sell" | "neutral" | null>; fresh?: { buys: number; sells: number; fresh_sessions: number };
+  odds?: { buy: Odds | null; sell: Odds | null } | null;
   swing?: string; oracle?: { label: string; action: string; bias: string; score: number; caution: string | null } | null;
   next_event?: { title: string; date: string; days: number; estimated: boolean; kind: string } | null; spark?: number[];
   data?: { blocked: boolean; provisional: boolean; reason: string | null }; warnings?: string[];

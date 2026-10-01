@@ -1,6 +1,7 @@
 """Download split-adjusted daily OHLCV for the research universe from Nasdaq's public endpoint.
 
 python -m server.fetch_universe            # writes validation/data/universe/<SYM>.json
+(--confirm and --fresh fetch the held-out sets)
 Same provider and parser the live app uses; one request per symbol, paced.
 """
 import asyncio
@@ -21,6 +22,15 @@ ETFS = ['SPY','IWM','XLE','XLF','GLD','TLT','ARKK','SMH']
 CONFIRM = ['AMAT','LRCX','MU','QCOM','TXN','ORCL','NOW','INTU','ISRG','LULU','SBUX','MCD','HD','LOW','COST','WMT',
            'PEP','KO','PG','JNJ','UNH','PFE','MRK','GS','MS','BAC','C','WFC','CVX','COP','SLB','DE','GE','HON','LMT','DAL']
 CONFIRM_ETFS = []
+# Untouched until the range test was pre-registered (validation/PREREGISTERED_RANGES.md).
+FRESH = ['ABBV','ABT','ACN','ADP','AMGN','AXP','BKNG','BLK','BMY','CMCSA','CSCO','CVS','DHR','EOG','FDX','GILD',
+         'IBM','KLAC','LLY','MA','MDT','MMM','MO','NEE','NOC','PM','RTX','SCHW','SPGI','T','TGT','TMO','UNP','UPS',
+         'V','VZ','MRNA','ZM','ETSY','W','CVNA','NIO','BABA','MELI','TTD','SE','PANW','CRWD']
+# Untouched until the swing test was pre-registered (validation/PREREGISTERED_SWING.md).
+FRESH2 = ['ADI','AEP','AFL','AIG','ALL','AMT','AON','APD','AZO','BDX','BK','BSX','CB','CCI','CI','CL','CME','COF','CSX',
+          'D','DUK','ECL','EMR','EW','FIS','GD','GIS','GM','HCA','HUM','ICE','ITW','KMB','MCK','MCO','MDLZ','MET','MMC',
+          'MSI','NSC','ORLY','PGR','PH','PLD','PNC','PSA','SHW','SO','SYK','TRV','USB','VRTX','WM','ZTS','NET','DDOG',
+          'OKTA','TWLO','LYFT','PINS','DOCU','ZS','MDB','TEAM']
 OUT = Path('validation/data/universe')
 
 
@@ -34,8 +44,14 @@ async def one(client, sym, asset):
 
 
 async def main():
-    out_dir = Path('validation/data/confirm') if '--confirm' in sys.argv else OUT
-    groups = (('stocks', CONFIRM), ('etf', CONFIRM_ETFS)) if '--confirm' in sys.argv else (('stocks', STOCKS), ('etf', ETFS))
+    if '--fresh2' in sys.argv:
+        out_dir, groups = Path('validation/data/fresh2'), (('stocks', FRESH2),)
+    elif '--fresh' in sys.argv:
+        out_dir, groups = Path('validation/data/fresh'), (('stocks', FRESH),)
+    elif '--confirm' in sys.argv:
+        out_dir, groups = Path('validation/data/confirm'), (('stocks', CONFIRM), ('etf', CONFIRM_ETFS))
+    else:
+        out_dir, groups = OUT, (('stocks', STOCKS), ('etf', ETFS))
     out_dir.mkdir(parents=True, exist_ok=True)
     repairs = {}
     headers = {'User-Agent': BROWSER, 'Accept': 'application/json', 'Referer': 'https://www.nasdaq.com/'}

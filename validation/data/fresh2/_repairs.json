@@ -1,0 +1,498 @@
+{
+ "ADI": {
+  "repaired": [],
+  "dropped": []
+ },
+ "AEP": {
+  "repaired": [],
+  "dropped": []
+ },
+ "AFL": {
+  "repaired": [],
+  "dropped": []
+ },
+ "AIG": {
+  "repaired": [
+   {
+    "date": "2023-06-05",
+    "was": [
+     55.08,
+     54.905,
+     54.16,
+     54.23
+    ],
+    "high": 55.08,
+    "low": 54.16
+   }
+  ],
+  "dropped": []
+ },
+ "ALL": {
+  "repaired": [],
+  "dropped": []
+ },
+ "AMT": {
+  "repaired": [],
+  "dropped": []
+ },
+ "AON": {
+  "repaired": [],
+  "dropped": []
+ },
+ "APD": {
+  "repaired": [],
+  "dropped": []
+ },
+ "AZO": {
+  "repaired": [],
+  "dropped": []
+ },
+ "BDX": {
+  "repaired": [
+   {
+    "date": "2023-06-05",
+    "was": [
+     201.7787,
+     204.3717,
+     202.635,
+     203.2753
+    ],
+    "high": 204.3717,
+    "low": 201.7787
+   }
+  ],
+  "dropped": []
+ },
+ "BK": {
+  "repaired": [],
+  "dropped": []
+ },
+ "BSX": {
+  "repaired": [],
+  "dropped": []
+ },
+ "CB": {
+  "repaired": [],
+  "dropped": []
+ },
+ "CCI": {
+  "repaired": [],
+  "dropped": []
+ },
+ "CI": {
+  "repaired": [
+   {
+    "date": "2023-06-05",
+    "was": [
+     257.56,
+     263.3,
+     257.715,
+     262.74
+    ],
+    "high": 263.3,
+    "low": 257.56
+   }
+  ],
+  "dropped": []
+ },
+ "CL": {
+  "repaired": [
+   {
+    "date": "2023-06-05",
+    "was": [
+     75.82,
+     77.005,
+     76.02,
+     76.25
+    ],
+    "high": 77.005,
+    "low": 75.82
+   }
+  ],
+  "dropped": []
+ },
+ "CME": {
+  "repaired": [],
+  "dropped": []
+ },
+ "COF": {
+  "repaired": [
+   {
+    "date": "2023-06-05",
+    "was": [
+     110.96,
+     110.1,
+     108.99,
+     109.0
+    ],
+    "high": 110.96,
+    "low": 108.99
+   }
+  ],
+  "dropped": []
+ },
+ "CSX": {
+  "repaired": [],
+  "dropped": []
+ },
+ "D": {
+  "repaired": [],
+  "dropped": []
+ },
+ "DUK": {
+  "repaired": [],
+  "dropped": []
+ },
+ "ECL": {
+  "repaired": [
+   {
+    "date": "2023-06-05",
+    "was": [
+     172.87,
+     174.93,
+     172.93,
+     173.4
+    ],
+    "high": 174.93,
+    "low": 172.87
+   }
+  ],
+  "dropped": []
+ },
+ "EMR": {
+  "repaired": [],
+  "dropped": []
+ },
+ "EW": {
+  "repaired": [
+   {
+    "date": "2023-06-05",
+    "was": [
+     84.94,
+     85.97,
+     84.97,
+     85.94
+    ],
+    "high": 85.97,
+    "low": 84.94
+   }
+  ],
+  "dropped": []
+ },
+ "FIS": {
+  "repaired": [
+   {
+    "date": "2023-06-05",
+    "was": [
+     55.59,
+     55.3,
+     54.175,
+     54.7
+    ],
+    "high": 55.59,
+    "low": 54.175
+   }
+  ],
+  "dropped": []
+ },
+ "GD": {
+  "repaired": [],
+  "dropped": []
+ },
+ "GIS": {
+  "repaired": [
+   {
+    "date": "2023-06-05",
+    "was": [
+     84.55,
+     85.8399,
+     84.67,
+     85.24
+    ],
+    "high": 85.8399,
+    "low": 84.55
+   }
+  ],
+  "dropped": []
+ },
+ "GM": {
+  "repaired": [
+   {
+    "date": "2023-06-05",
+    "was": [
+     34.45,
+     34.375,
+     33.66,
+     34.13
+    ],
+    "high": 34.45,
+    "low": 33.66
+   }
+  ],
+  "dropped": []
+ },
+ "HCA": {
+  "repaired": [],
+  "dropped": []
+ },
+ "HUM": {
+  "repaired": [],
+  "dropped": []
+ },
+ "ICE": {
+  "repaired": [],
+  "dropped": []
+ },
+ "ITW": {
+  "repaired": [
+   {
+    "date": "2023-06-05",
+    "was": [
+     228.5,
+     228.18,
+     225.22,
+     225.6
+    ],
+    "high": 228.5,
+    "low": 225.22
+   }
+  ],
+  "dropped": []
+ },
+ "KMB": {
+  "repaired": [
+   {
+    "date": "2023-06-05",
+    "was": [
+     135.59,
+     138.52,
+     136.15,
+     136.62
+    ],
+    "high": 138.52,
+    "low": 135.59
+   }
+  ],
+  "dropped": []
+ },
+ "MCK": {
+  "repaired": [
+   {
+    "date": "2023-06-05",
+    "was": [
+     391.25,
+     395.58,
+     391.74,
+     395.31
+    ],
+    "high": 395.58,
+    "low": 391.25
+   }
+  ],
+  "dropped": []
+ },
+ "MCO": {
+  "repaired": [],
+  "dropped": []
+ },
+ "MDLZ": {
+  "repaired": [],
+  "dropped": []
+ },
+ "MET": {
+  "repaired": [
+   {
+    "date": "2023-06-05",
+    "was": [
+     53.21,
+     53.19,
+     52.21,
+     52.65
+    ],
+    "high": 53.21,
+    "low": 52.21
+   }
+  ],
+  "dropped": []
+ },
+ "MMC": {
+  "repaired": [],
+  "dropped": []
+ },
+ "MSI": {
+  "repaired": [],
+  "dropped": []
+ },
+ "NSC": {
+  "repaired": [
+   {
+    "date": "2023-06-05",
+    "was": [
+     215.82,
+     215.65,
+     213.67,
+     214.35
+    ],
+    "high": 215.82,
+    "low": 213.67
+   }
+  ],
+  "dropped": []
+ },
+ "ORLY": {
+  "repaired": [],
+  "dropped": []
+ },
+ "PGR": {
+  "repaired": [],
+  "dropped": []
+ },
+ "PH": {
+  "repaired": [
+   {
+    "date": "2023-06-05",
+    "was": [
+     341.38,
+     340.63,
+     334.9877,
+     337.38
+    ],
+    "high": 341.38,
+    "low": 334.9877
+   }
+  ],
+  "dropped": []
+ },
+ "PLD": {
+  "repaired": [],
+  "dropped": []
+ },
+ "PNC": {
+  "repaired": [],
+  "dropped": []
+ },
+ "PSA": {
+  "repaired": [
+   {
+    "date": "2023-06-05",
+    "was": [
+     288.43,
+     288.12,
+     282.37,
+     283.15
+    ],
+    "high": 288.43,
+    "low": 282.37
+   }
+  ],
+  "dropped": []
+ },
+ "SHW": {
+  "repaired": [],
+  "dropped": []
+ },
+ "SO": {
+  "repaired": [],
+  "dropped": []
+ },
+ "SYK": {
+  "repaired": [
+   {
+    "date": "2023-06-05",
+    "was": [
+     280.07,
+     278.611,
+     277.1,
+     277.96
+    ],
+    "high": 280.07,
+    "low": 277.1
+   }
+  ],
+  "dropped": []
+ },
+ "TRV": {
+  "repaired": [
+   {
+    "date": "2023-06-05",
+    "was": [
+     175.73,
+     175.645,
+     174.32,
+     174.37
+    ],
+    "high": 175.73,
+    "low": 174.32
+   }
+  ],
+  "dropped": []
+ },
+ "USB": {
+  "repaired": [
+   {
+    "date": "2023-06-05",
+    "was": [
+     31.87,
+     31.635,
+     31.015,
+     31.22
+    ],
+    "high": 31.87,
+    "low": 31.015
+   }
+  ],
+  "dropped": []
+ },
+ "VRTX": {
+  "repaired": [],
+  "dropped": []
+ },
+ "WM": {
+  "repaired": [],
+  "dropped": []
+ },
+ "ZTS": {
+  "repaired": [],
+  "dropped": []
+ },
+ "NET": {
+  "repaired": [],
+  "dropped": []
+ },
+ "DDOG": {
+  "repaired": [],
+  "dropped": []
+ },
+ "OKTA": {
+  "repaired": [],
+  "dropped": []
+ },
+ "TWLO": {
+  "repaired": [],
+  "dropped": []
+ },
+ "LYFT": {
+  "repaired": [],
+  "dropped": []
+ },
+ "PINS": {
+  "repaired": [],
+  "dropped": []
+ },
+ "DOCU": {
+  "repaired": [],
+  "dropped": []
+ },
+ "ZS": {
+  "repaired": [],
+  "dropped": []
+ },
+ "MDB": {
+  "repaired": [],
+  "dropped": []
+ },
+ "TEAM": {
+  "repaired": [],
+  "dropped": []
+ }
+}

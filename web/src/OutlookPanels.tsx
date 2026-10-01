@@ -10,15 +10,40 @@ const pts = (v: number | null | undefined) => (v == null ? '—' : `${v >= 0 ? '
 const arrow = (v: number | null | undefined) => (v == null ? '' : v >= 0 ? '▲' : '▼');
 const tone = (v: number | null | undefined) => (v == null ? '' : v >= 0 ? 'up' : 'down');
 
+function RangeBar({ f, mark }: { f: SwingForecast; mark: number }) {
+  const vr = f.vol_range;
+  const lows = [f.low, vr?.low, mark].filter((v): v is number => v != null);
+  const highs = [f.high, vr?.high, mark].filter((v): v is number => v != null);
+  if (f.low == null || f.high == null || !mark) return null;
+  const lo = Math.min(...lows) * 0.98, hi = Math.max(...highs) * 1.02;
+  const at = (v: number) => `${((v - lo) / (hi - lo)) * 100}%`;
+  const span = (a: number, b: number) => ({ left: at(a), width: `${((b - a) / (hi - lo)) * 100}%` });
+  return <div className="rbar" role="img" aria-label={`Range ${px(f.low, 0)} to ${px(f.high, 0)}${vr ? `, volatility range ${px(vr.low, 0)} to ${px(vr.high, 0)}` : ''}, price ${px(mark, 0)}`}>
+    <div className="rbar-track" />
+    <div className="rbar-seg main" style={span(f.low, f.high)} />
+    {vr && <div className="rbar-seg alt" style={span(vr.low, vr.high)} />}
+    <div className="rbar-now" style={{ left: at(mark) }} />
+  </div>;
+}
+
+const share = (v: number | null | undefined) => (v == null ? '—' : `${Math.round(v * 100)}%`);
+
 function Window({ f, mark, label, stress }: { f: SwingForecast | undefined; mark: number; label: string; stress?: StressRange }) {
   if (!f) return <div className="win"><b>{label}</b><p className="fine">Not enough history.</p></div>;
   const rel = (v: number | null) => (v == null || !mark ? '' : ` (${pct(v / mark - 1, 0)})`);
+  const vr = f.vol_range, t = vr?.tested;
   return <div className="win">
     <div className="win-head"><b>{label}</b><span className="fine">to {day(f.target_date)}</span></div>
     {f.low != null && f.high != null
       ? <p className="range">{px(f.low, 0)} – {px(f.high, 0)}<small>{rel(f.low)} / {rel(f.high)}</small></p>
       : <p className="fine">Empirical range withheld: too little history.</p>}
+    <RangeBar f={f} mark={mark} />
+    {vr && <div className="rbar-legend"><span><i style={{ background: 'rgba(143,211,255,.6)' }} />error-based (default)</span><span><i style={{ background: 'rgba(228,177,90,.7)' }} />volatility-based {px(vr.low, 0)} – {px(vr.high, 0)}</span><span>white line = today</span></div>}
     <p className="fine">80% empirical range from past forecast errors{f.measured_coverage != null ? `; it held ${(f.measured_coverage * 100).toFixed(0)}% of the time over ${f.coverage_n} recent windows` : ''}.</p>
+    {t && vr?.regime && t.regime_shipped_coverage != null && <p className="fine vol-note">
+      Volatility now: <b>{vr.regime}</b> ({vr.vol_ratio?.toFixed(2)}× its norm). In {vr.regime} markets on {t.stocks} stocks never used to build KEEL, the default range held <b>{share(t.regime_shipped_coverage)}</b> and the volatility range <b>{share(t.regime_coverage)}</b> (target 80%).
+      At this horizon the volatility range scored {Math.round(t.improvement * 100)}% better, winning on {t.stocks_better} of {t.stocks} stocks. {t.passed ? 'It passed its pre-set test.' : `It is not the default because it missed its pre-set 1-month test by a hair${t.decision_t != null && t.decision_coverage != null ? ` (t ${t.decision_t.toFixed(2)} vs −3.00 needed; coverage ${(t.decision_coverage * 100).toFixed(1)}% vs 83% max)` : ''}.`}
+    </p>}
     {f.one_sigma_low != null && f.one_sigma_high != null && <p className="fine">Typical ±1σ move at recent volatility: {px(f.one_sigma_low, 0)} – {px(f.one_sigma_high, 0)}.</p>}
     <p className="fine">Central estimate: {px(f.price, 0)} ({f.selected.toLowerCase()}).</p>
     {stress && stress.low != null && stress.high != null && <p className="fine stress">

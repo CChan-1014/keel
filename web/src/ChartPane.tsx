@@ -1,3 +1,4 @@
+import { GRADE_SIZE, oddsColor, SWING_COLOR, SWING_SIZE } from "./odds";
 import { useEffect, useRef } from "react";
 import {
   ColorType,
@@ -12,7 +13,7 @@ import {
   type Time,
   type UTCTimestamp,
 } from "lightweight-charts";
-import type { ChartPayload, DialName, Horizon, Layers } from "./types";
+import type { ChartPayload, DialName, Grade, Horizon, Layers, SwingGrade } from "./types";
 
 type Candle = ISeriesApi<"Candlestick">;
 type Line = ISeriesApi<"Line">;
@@ -191,9 +192,14 @@ export function ChartPane({
     const daily = payload.mode === "daily";
     setLine(ref.ema21, payload.ema21 ?? [], daily && layers.ma);
     const fills = (payload.markers ?? []).map(m => ({ time: asTime(m.time), position: m.side === "BUY" ? "belowBar" as const : "aboveBar" as const, color: m.side === "BUY" ? "#c5e09a" : "#ef7d64", shape: m.side === "BUY" ? "arrowUp" as const : "arrowDown" as const, text: `${m.engine === "rider" ? "Rider" : "Paper"} ${m.side.toLowerCase()}` }));
-    const calls = layers.signals ? (payload.call_markers?.[dial] ?? []).map(m => ({ time: asTime(m.time), position: m.side === "buy" ? "belowBar" as const : "aboveBar" as const, color: m.side === "buy" ? "#c5e09a" : "#ef7d64", shape: m.side === "buy" ? "arrowUp" as const : "arrowDown" as const, text: m.side === "buy" ? "BUY" : "SELL", size: 1.4 })) : [];
+    const calls = layers.signals ? (payload.call_markers?.[dial] ?? []).map(m => ({ time: asTime(m.time), position: m.side === "buy" ? "belowBar" as const : "aboveBar" as const, color: oddsColor(m.side, m.grade as Grade), shape: m.side === "buy" ? "arrowUp" as const : "arrowDown" as const, text: m.side === "buy" ? "BUY" : "SELL", size: m.grade ? GRADE_SIZE[m.grade as Grade] : 1.4 })) : [];
+    const swingCalls = layers.swing !== "off" ? (payload.call_markers?.[`swing_${layers.swing}`] ?? []).map(m => {
+      const g = (m.grade ?? "neutral") as SwingGrade;
+      return { time: asTime(m.time), position: m.side === "buy" ? "belowBar" as const : "aboveBar" as const, color: SWING_COLOR[g], shape: "circle" as const,
+        text: layers.swing === "weekly" ? "W" : "M", size: SWING_SIZE[g] };
+    }) : [];
     const order = (a: { time: Time }, b: { time: Time }) => typeof a.time === "number" && typeof b.time === "number" ? a.time - b.time : String(a.time).localeCompare(String(b.time));
-    ref.candle.setMarkers([...(daily && layers.targets ? fills : []), ...calls].sort(order));   // old paper-trade arrows ride with the legacy overlays
+    ref.candle.setMarkers([...(daily && layers.targets ? fills : []), ...calls, ...swingCalls].sort(order));   // old paper-trade arrows ride with the legacy overlays
     setLine(ref.atrUp, payload.atr_band?.upper ?? [], daily && layers.atr);
     setLine(ref.atrLo, payload.atr_band?.lower ?? [], daily && layers.atr);
     setLine(ref.sma50, payload.sma50, daily && layers.ma);

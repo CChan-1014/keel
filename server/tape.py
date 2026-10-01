@@ -6,6 +6,7 @@ with forward returns, and the payload carries that finding so the UI cannot hide
 """
 from . import oracle as ORC
 from . import pricemap as PM
+from . import confidence as CF
 from . import signals as S
 from .evidence import load as load_evidence
 
@@ -19,6 +20,9 @@ def build_tape(bars, benchmark_pairs=()):
     if n < S.WARMUP + 1 or not x.atr[-1]:
         return None
     i = n - 1
+    vm = CF.live_vm(x.c)
+    model = CF.load_model()
+    odds = lambda k, side: CF.odds(vm, k, side, model)
     st = S.stances(trig)
     evidence = load_evidence()
     rows, fires = [], []
@@ -43,7 +47,8 @@ def build_tape(bars, benchmark_pairs=()):
             for side in ('buy', 'sell'):
                 if t[side][k]:
                     fires.append({'date': x.dates[k], 'id': d.id, 'name': d.name, 'side': side.upper(),
-                                  'close': x.c[k], 'atr14': x.atr[k], 'plain': S.PLAIN[d.id][0 if side == 'buy' else 1]})
+                                  'close': x.c[k], 'atr14': x.atr[k], 'plain': S.PLAIN[d.id][0 if side == 'buy' else 1],
+                                  'odds': odds(k, side)})
     fa = S.fresh_arrays(trig, n)
     dial = {}
     dial_evidence = (evidence or {}).get('dial', {})
@@ -63,7 +68,8 @@ def build_tape(bars, benchmark_pairs=()):
         flips = [k for k in range(S.WARMUP, n) if ser[k] != 'neutral' and ser[k] != ser[k - 1]]
         dial[setting] = {'state': state, 'since': since, 'drivers': drivers, 'rule': S.DIAL_RULES[setting],
                          'last_call': {'date': x.dates[flips[-1]], 'side': ser[flips[-1]], 'sessions_ago': i - flips[-1]} if flips else None,
-                         'calls_1y': sum(1 for k in flips if k >= n - 252), 'evidence': dial_evidence.get(setting)}
+                         'calls_1y': sum(1 for k in flips if k >= n - 252), 'evidence': dial_evidence.get(setting),
+                         'odds': odds(i, state) if state != 'neutral' else None}
     dial['counts'] = {'net': fa['buys'][i] - fa['sells'][i], 'buys': fa['buys'][i], 'sells': fa['sells'][i],
                       'fam_buys': fa['fam_buys'][i], 'fam_sells': fa['fam_sells'][i], 'fresh_sessions': S.FRESH}
     # Plain-English log of every trigger in the last LOG_SESSIONS sessions, newest day first.
@@ -74,7 +80,7 @@ def build_tape(bars, benchmark_pairs=()):
             for side in ('buy', 'sell'):
                 if trig[d.id][side][k]:
                     day.append({'id': d.id, 'name': d.name, 'family': d.family, 'side': side.upper(),
-                                'plain': S.PLAIN[d.id][0 if side == 'buy' else 1]})
+                                'plain': S.PLAIN[d.id][0 if side == 'buy' else 1], 'odds': odds(k, side)})
         if day:
             log.append({'date': x.dates[k], 'close': x.c[k], 'change_pct': x.c[k] / x.c[k - 1] - 1,
                         'sessions_ago': i - k, 'fires': day})
@@ -82,8 +88,8 @@ def build_tape(bars, benchmark_pairs=()):
     calls = {}
     for setting in S.DIAL:
         ser = S.dial_series(fa, setting, n)
-        calls[setting] = [{'time': x.dates[k], 'side': ser[k]} for k in range(S.WARMUP, n)
-                          if ser[k] != 'neutral' and ser[k] != ser[k - 1]]
+        calls[setting] = [{'time': x.dates[k], 'side': ser[k], 'grade': (odds(k, ser[k]) or {}).get('grade')}
+                          for k in range(S.WARMUP, n) if ser[k] != 'neutral' and ser[k] != ser[k - 1]]
     oracle = ORC.read(x, i, dial['balanced']['state'])
     pricemap = PM.build(x, (evidence or {}).get('structure'))
     score, parts = S.conviction_at(st, i)
@@ -92,6 +98,11 @@ def build_tape(bars, benchmark_pairs=()):
     sells = [r['id'] for r in rows if r['state'] == 'sell']
     return {
         'as_of': x.dates[i], 'rule_version': S.RULE_VERSION, 'calls': calls, 'log': log,
+        'confidence': model and {'buy': odds(i, 'buy'), 'sell': odds(i, 'sell'), 'tested': model['tested'],
+                                 'stocks': model['stocks'], 'barrier': model['barrier'],
+                                 'table': {sd: [{k: b[k] for k in ('band', 'from', 'to', 'win', 'r', 'calls', 'every_day_win')}
+                                                for b in model['sides'][sd]['bands']] for sd in ('buy', 'sell')},
+                                 'grades': [list(g) for g in CF.GRADES]},
         'rows': rows, 'dial': dial, 'oracle': oracle, 'pricemap': pricemap, 'recent_fires': sorted(fires, key=lambda f: (f['date'], f['id']), reverse=True),
         'active_buys': len(buys), 'active_sells': len(sells), 'total': len(rows),
         'agreement': {'score': score, 'label': S.conviction_label(score),

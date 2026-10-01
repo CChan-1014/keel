@@ -258,6 +258,7 @@ def summarize(desk, dash: dict) -> dict:
         "price": quote.get("mark") or quote.get("last"), "change": quote.get("change"), "change_pct": quote.get("change_pct"),
         "session": quote.get("session"), "as_of": sig.get("as_of"), "dial": dial,
         "fresh": (sig.get("dial") or {}).get("counts"), "swing": (model.get("swing") or {}).get("label"),
+        "odds": {k: (sig.get("confidence") or {}).get(k) for k in ("buy", "sell")} if sig.get("confidence") else None,
         "oracle": {k: o.get(k) for k in ("label", "action", "bias", "score", "caution")} if o else None,
         "next_event": None if not nxt else {k: nxt[k] for k in ("title", "date", "days", "estimated", "kind")},
         "spark": [b["close"] for b in bars[-60:]],
@@ -291,6 +292,7 @@ class Engine:
     def __init__(self, feed, registry, store: Store, hub: Hub, build):
         self.feed, self.registry, self.store, self.hub, self.build = feed, registry, store, hub, build
         self.snapshots: dict[str, dict] = {}
+        self._running: dict[str, asyncio.Task] = {}
         self.task: asyncio.Task | None = None
         self.last_tick = 0.0
 
@@ -316,7 +318,15 @@ class Engine:
             await asyncio.sleep(poll_seconds())
 
     async def refresh(self, desk):
-        """Rebuild one desk, remember its summary, and run the alert rules on it."""
+        """Rebuild one desk, remember its summary, and run the alert rules on it. Concurrent calls share one run."""
+        running = self._running.get(desk.id)
+        if running is not None and not running.done():
+            return await asyncio.shield(running)
+        task = asyncio.ensure_future(self._refresh(desk))
+        self._running[desk.id] = task
+        return await asyncio.shield(task)
+
+    async def _refresh(self, desk):
         dash = await self.build(self.feed, desk)
         self.snapshots[desk.id] = summarize(desk, dash)
         cfg = SET.load()

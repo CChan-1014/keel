@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { DIAL_LABEL } from "./dial";
+import { GRADE_LABEL, oddsColor } from "./odds";
 import { Orb } from "./FortuneTeller";
 import { cls, pct, px } from "./format";
-import type { AlertItem, DeskCard, DialName, Overview } from "./types";
+import type { AlertItem, DeskCard, DialName, Odds, Overview } from "./types";
 
 export const rel = (ts: number) => {
   const s = Math.max(0, Date.now() / 1000 - ts);
@@ -21,9 +22,13 @@ export function Spark({ values, up }: { values: number[]; up: boolean }) {
   </svg>;
 }
 
-export function Call({ state }: { state: string | null | undefined }) {
+export function Call({ state, odds }: { state: string | null | undefined; odds?: Odds | null }) {
   const label = state === "buy" ? "BUY" : state === "sell" ? "SELL" : "NO CALL";
-  return <span className={`call-chip ${state === "buy" ? "up" : state === "sell" ? "down" : "aside"}`}>{label}</span>;
+  const live = (state === "buy" || state === "sell") && odds;
+  const c = live ? oddsColor(state as "buy" | "sell", odds!.grade) : undefined;
+  return <span className={`call-chip ${state === "buy" ? "up" : state === "sell" ? "down" : "aside"}`} style={c ? { color: c, borderColor: c } : undefined}
+    title={live ? `${GRADE_LABEL[odds!.grade]}: ${Math.round(odds!.p * 100)}% of past ${state} signals in ${odds!.band} volatility worked` : undefined}>
+    {label}{live ? ` · ${Math.round(odds!.p * 100)}%` : ""}</span>;
 }
 
 function TickerCard({ d, dial, onOpen, onRemove, unread }: { d: DeskCard; dial: DialName; onOpen: () => void; onRemove?: () => void; unread: number }) {
@@ -46,7 +51,7 @@ function TickerCard({ d, dial, onOpen, onRemove, unread }: { d: DeskCard; dial: 
     </div>
     <Spark values={d.spark ?? []} up={up} />
     <div className="tcard-row">
-      <span className="k">{DIAL_LABEL[dial]} signal</span><Call state={state} />
+      <span className="k">{DIAL_LABEL[dial]} signal</span><Call state={state} odds={state === "buy" || state === "sell" ? d.odds?.[state] : null} />
     </div>
     {o && <div className="tcard-row oracle-row">
       <span className="k"><Orb bias={o.bias} small /> Fortune teller</span>

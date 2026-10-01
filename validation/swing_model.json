@@ -1,0 +1,215 @@
+{
+ "version": "swing-1.0",
+ "generated": "2026-10-01",
+ "weights": {
+  "weekly": {
+   "reversal": 1,
+   "tom": 1,
+   "volregime": 1
+  },
+  "monthly": {
+   "reversal": 1,
+   "volregime": 1
+  }
+ },
+ "tested": {
+  "weekly": {
+   "passed": true,
+   "top_minus_bottom": 0.0067804503183178195,
+   "ci": [
+    0.001344687902400186,
+    0.012156514685170428
+   ],
+   "p": 0.0045,
+   "stocks": 62
+  },
+  "monthly": {
+   "passed": true,
+   "top_minus_bottom": 0.01922297167697831,
+   "ci": [
+    0.005268173725305634,
+    0.03320869756184333
+   ],
+   "p": 0.0045,
+   "stocks": 62
+  }
+ },
+ "levels": {
+  "weekly": {
+   "-3": {
+    "n": 8020,
+    "up": 0.523067331670823,
+    "excess": -0.0024072010856352644,
+    "median": 0.0018130862909381262
+   },
+   "-2": {
+    "n": 18456,
+    "up": 0.5330515821413091,
+    "excess": -0.0012342297862854357,
+    "median": 0.00242993663074087
+   },
+   "-1": {
+    "n": 15418,
+    "up": 0.5075236736282267,
+    "excess": -0.004242460426852302,
+    "median": 0.0005645993584317832
+   },
+   "0": {
+    "n": 22577,
+    "up": 0.5316472516277627,
+    "excess": -0.001458108274308623,
+    "median": 0.002703097603740545
+   },
+   "1": {
+    "n": 9311,
+    "up": 0.555149822790248,
+    "excess": 0.004119639123865784,
+    "median": 0.00513517595529378
+   },
+   "2": {
+    "n": 6367,
+    "up": 0.5649442437568714,
+    "excess": 0.002461609355468418,
+    "median": 0.005992654165861255
+   },
+   "3": {
+    "n": 1586,
+    "up": 0.6355611601513241,
+    "excess": 0.017809921634573234,
+    "median": 0.014496960788416557
+   }
+  },
+  "monthly": {
+   "-2": {
+    "n": 2989,
+    "up": 0.5058548009367682,
+    "excess": -0.01699860398744941,
+    "median": 0.0011387473778843304
+   },
+   "-1": {
+    "n": 6419,
+    "up": 0.5430752453653217,
+    "excess": -0.00988738244940365,
+    "median": 0.007903300790330192
+   },
+   "0": {
+    "n": 3647,
+    "up": 0.5588154647655608,
+    "excess": 0.0013213024016583204,
+    "median": 0.01237820979785087
+   },
+   "1": {
+    "n": 4828,
+    "up": 0.5747721623860812,
+    "excess": 0.0013730319920281368,
+    "median": 0.014642321121557611
+   },
+   "2": {
+    "n": 1546,
+    "up": 0.6558861578266494,
+    "excess": 0.02803929328738782,
+    "median": 0.032215565248633116
+   }
+  }
+ },
+ "base_up": {
+  "weekly": 0.5338594237474766,
+  "monthly": 0.5571568274229245
+ },
+ "factors": {
+  "weekly": {
+   "tsmom": {
+    "spread": -0.0014583357775201805,
+    "years_positive": 3,
+    "years": 10,
+    "in_blend": false
+   },
+   "trend200": {
+    "spread": -0.0023300775275865815,
+    "years_positive": 1,
+    "years": 10,
+    "in_blend": false
+   },
+   "market": {
+    "spread": -0.0030329986013016806,
+    "years_positive": 0,
+    "years": 7,
+    "in_blend": false
+   },
+   "reversal": {
+    "spread": 0.0012227117750108324,
+    "years_positive": 7,
+    "years": 10,
+    "in_blend": true
+   },
+   "halloween": {
+    "spread": -0.0006017869036480017,
+    "years_positive": 4,
+    "years": 10,
+    "in_blend": false
+   },
+   "tom": {
+    "spread": 0.0037976087479972675,
+    "years_positive": 7,
+    "years": 10,
+    "in_blend": true
+   },
+   "samemonth": {
+    "spread": -1.7175341548406444e-05,
+    "years_positive": 3,
+    "years": 7,
+    "in_blend": false
+   },
+   "volregime": {
+    "spread": 0.0056483086343079615,
+    "years_positive": 9,
+    "years": 10,
+    "in_blend": true
+   }
+  },
+  "monthly": {
+   "tsmom": {
+    "spread": -0.008517725014444253,
+    "years_positive": 1,
+    "years": 10,
+    "in_blend": false
+   },
+   "trend200": {
+    "spread": -0.011335016065891167,
+    "years_positive": 0,
+    "years": 10,
+    "in_blend": false
+   },
+   "market": {
+    "spread": -0.003736543002364692,
+    "years_positive": 1,
+    "years": 7,
+    "in_blend": false
+   },
+   "reversal": {
+    "spread": 0.014457947329254015,
+    "years_positive": 10,
+    "years": 10,
+    "in_blend": true
+   },
+   "halloween": {
+    "spread": -0.010173419496506665,
+    "years_positive": 3,
+    "years": 10,
+    "in_blend": false
+   },
+   "samemonth": {
+    "spread": 0.0018941104378059795,
+    "years_positive": 4,
+    "years": 7,
+    "in_blend": false
+   },
+   "volregime": {
+    "spread": 0.03579187207799269,
+    "years_positive": 7,
+    "years": 10,
+    "in_blend": true
+   }
+  }
+ }
+}

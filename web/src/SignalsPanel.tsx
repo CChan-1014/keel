@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { DIAL_LABEL, DIAL_ORDER } from './dial';
 import { pct, px } from './format';
-import type { DialName, JournalView, Reconciliation, SignalRow, SignalTape } from './types';
+import { GRADE_LABEL, OddsChip, oddsColor } from './odds';
+import type { Confidence, DialName, JournalView, Reconciliation, SignalRow, SignalTape } from './types';
 
 const FAMILIES = ['Trend', 'Momentum', 'Mean reversion', 'Volatility', 'Price action'];
 const DIAL_HELP: Record<DialName, string> = {
@@ -39,9 +40,10 @@ function VerdictCard({ tape, dial, rowById }: { tape: SignalTape; dial: DialName
   const d = tape.dial[dial];
   const last = d.last_call;
   const title = d.state === 'buy' ? 'BUY signal' : d.state === 'sell' ? 'SELL signal' : 'No signal right now';
-  return <div className={`verdict-card ${cls(d.state)}`}>
+  const tint = d.state !== 'neutral' && d.odds ? oddsColor(d.state, d.odds.grade) : undefined;
+  return <div className={`verdict-card ${cls(d.state)}`} style={tint ? { borderColor: tint } : undefined}>
     <small>{DIAL_LABEL[dial]} setting · as of {dayName(tape.as_of)} close{tape.provisional ? ' (provisional)' : ''}</small>
-    <h3>{title}</h3>
+    <h3 style={tint ? { color: tint } : undefined}>{title}{d.state !== 'neutral' && d.odds ? <span className="verdict-odds"> · {GRADE_LABEL[d.odds.grade].toLowerCase()}</span> : null}</h3>
     {d.state !== 'neutral' && <ul className="why">
       {d.drivers.map(x => <li key={x.id}><b>{x.name}</b> <span className="fine">· {when(x.age)}</span></li>)}
     </ul>}
@@ -52,7 +54,11 @@ function VerdictCard({ tape, dial, rowById }: { tape: SignalTape; dial: DialName
       {last ? ` Last ${DIAL_LABEL[dial].toLowerCase()} signal: ${last.side.toUpperCase()} ${when(last.sessions_ago)} (${dayName(last.date)}).` : ''}
     </p>}
     {d.state !== 'neutral' && <p className="fine">{d.since === 1 ? 'New today.' : `Active for ${d.since} sessions.`} SELL means exit or avoid a long position; it is not a short recommendation.</p>}
-    <p className="trust"><b>How much to trust it:</b> not much yet. None of the {tape.total} signals has beaten chance in testing, so treat this as an alert to look at the chart, not a prediction.</p>
+    {d.state !== 'neutral' && d.odds && <div className="odds-line" style={{ borderColor: oddsColor(d.state, d.odds.grade) }}>
+      <b style={{ color: oddsColor(d.state, d.odds.grade) }}>{GRADE_LABEL[d.odds.grade]} · {Math.round(d.odds.p * 100)}%</b>
+      <span className="fine">{d.state === 'buy' ? 'Buy' : 'Sell'} signals in {d.odds.band} volatility ({d.odds.ratio.toFixed(2)}× normal) reached +2 ATR before −2 ATR {Math.round(d.odds.p * 100)}% of the time across {tape.confidence?.stocks ?? 124} stocks; average result {d.odds.r >= 0 ? '+' : '−'}{Math.abs(d.odds.r).toFixed(2)}R.</span>
+    </div>}
+    <p className="trust"><b>How much to trust it:</b> the signal itself has not beaten chance; the odds colour comes from the volatility regime, the one factor that passed a pre-registered test on unseen stocks. Treat it as timing, not a forecast.</p>
   </div>;
 }
 
@@ -76,8 +82,8 @@ function SignalLog({ tape, rowById, capital, risk }: { tape: SignalTape; rowById
         const stop = live ? day.close - 2 * a! : 0, target = live ? day.close + 4 * a! : 0;
         const shares = live ? Math.max(0, Math.floor(Math.min(capital * risk / 100 / (2 * a!), capital * 0.25 / day.close))) : 0;
         return <div key={f.id + f.side} className={`slog-row ${buy ? 'up' : 'down'}`} title={f.family}>
-          <span className="tag">{f.side}</span>
-          <span><b>{f.name}</b><br /><span className="fine">{f.plain}</span>
+          <span className="tag" style={{ background: oddsColor(f.side, f.odds?.grade), borderColor: oddsColor(f.side, f.odds?.grade) }}>{f.side}</span>
+          <span><b>{f.name}</b> <OddsChip side={f.side} odds={f.odds} /><br /><span className="fine">{f.plain}</span>
             {live && <><br /><span className="plan">If you act: buy at the next open · stop <b>{px(stop)}</b> ({pct(-2 * a! / day.close, 1)}) · target <b>{px(target)}</b> · about <b>{shares}</b> shares · hold at most {row?.hold ?? '—'} sessions</span></>}
           </span>
         </div>;
@@ -86,6 +92,30 @@ function SignalLog({ tape, rowById, capital, risk }: { tape: SignalTape; rowById
     {tape.log.length > 6 && <button type="button" className="link" onClick={() => setMore(!more)}>{more ? 'Show fewer days' : `Show all ${tape.log.length} days`}</button>}
   </div>;
 }
+
+export function OddsLegend({ conf }: { conf: Confidence }) {
+  const t = conf.tested;
+  return <div className="odds-legend">
+    <div className="odds-keys">
+      {(['high', 'good', 'fair', 'low'] as const).map(g => <span key={g}><i style={{ background: oddsColor('buy', g) }} /><i style={{ background: oddsColor('sell', g) }} />{GRADE_LABEL[g]}</span>)}
+    </div>
+    <p className="fine">Colour = how often that side's signals worked in today's kind of volatility (+2 ATR before −2 ATR within {conf.barrier.sessions} sessions, {conf.stocks} stocks). High ≥ 58%, good 55–58%, fair 52–55%, low under 52%. {t.passed
+      ? `Tested in advance on 48 unseen stocks: buys in stormy markets won ${Math.round(t.stormy_win * 100)}% vs ${Math.round((t.stormy_win - t.difference) * 100)}% in calm (p = ${t.p.toFixed(3)}).`
+      : 'The regime effect did not pass its pre-registered test, so the colours are descriptive.'}</p>
+  </div>;
+}
+
+function OddsTable({ conf }: { conf: Confidence }) {
+  const now = conf.buy?.band;
+  return <table className="parts odds-table"><thead><tr><th>Volatility</th><th>Buy wins</th><th>Sell wins</th><th>Avg buy R</th></tr></thead><tbody>
+    {conf.table.buy.map((b, k) => { const s = conf.table.sell[k]; return <tr key={b.band} className={b.band === now ? 'now' : ''}>
+      <th>{b.band} <span className="fine">{b.to > 50 ? `≥ ${b.from}×` : `${b.from}–${b.to}×`}</span></th>
+      <td style={{ color: oddsColor('buy', grade(b.win, conf)) }}>{Math.round(b.win * 100)}%</td>
+      <td style={{ color: oddsColor('sell', grade(s.win, conf)) }}>{Math.round(s.win * 100)}%</td>
+      <td>{b.r >= 0 ? '+' : '−'}{Math.abs(b.r).toFixed(2)}R</td></tr>; })}
+  </tbody></table>;
+}
+const grade = (p: number, conf: Confidence) => (conf.grades.find(([floor]) => p >= floor)?.[1] ?? 'low');
 
 function AllSignals({ tape }: { tape: SignalTape }) {
   const [fam, setFam] = useState('All');
@@ -163,9 +193,15 @@ export function SignalsPanel({ tape, recon, desk, dial, setDial }: {
       <label>Account ($) <input type="number" min="0" step="1000" value={capital} onChange={e => setCapital(Math.max(0, Number(e.target.value) || 0))} /></label>
       <label>Risk per trade (%) <input type="number" min="0.05" max="5" step="0.05" value={risk} onChange={e => setRisk(Math.min(5, Math.max(0.05, Number(e.target.value) || 0.5)))} /></label>
     </div>
+    {tape.confidence && <OddsLegend conf={tape.confidence} />}
     <SignalLog tape={tape} rowById={rowById} capital={capital} risk={risk} />
     <p className="fine">Buy plans use a stop 2 ATR below the signal close and a target 4 ATR above, fill at the next open, cap a position at 25% of the account and use no leverage. A gap through the stop can lose more than planned.</p>
 
+    {tape.confidence && <details>
+      <summary>Odds by volatility regime</summary>
+      <OddsTable conf={tape.confidence} />
+      <p className="fine">Win = +2 ATR before −2 ATR from the next open within {tape.confidence.barrier.sessions} sessions, so a random entry wins about half the time. Signal days won about as often as any day in the same regime: the edge is in when you act, not in which signal fired. Sells lost more often than they won in every regime of this mostly rising period; use them to tighten stops rather than to bet on a fall.</p>
+    </details>}
     <details>
       <summary>How reliable are these signals?</summary>
       {ev

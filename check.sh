@@ -8,4 +8,8 @@ python -m unittest discover -s server -t .
 if [ "$1" = "--research" ]; then
   python -m server.research
   python -m server.confirm
+  python -m server.range_study
+  python -m server.confidence_study
+  python -m server.swing_study
+  python -m server.crypto_study
 fi
