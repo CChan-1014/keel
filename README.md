@@ -4,6 +4,16 @@ A local MSTR / TSLA desk with daily context, explicit paper swing plans, and ben
 
 Read **REVIEW.md** first (v4: what was wrong, the 18-signal library, and the out-of-sample evidence), then **AUDIT.md** (v3: methodology, sources, limits). KEEL is a research and context tool. **No signal in it has a confirmed predictive edge**; the UI says so wherever signals appear.
 
+## Branches: who pushes where
+
+| Branch | For |
+|---|---|
+| `clemen-edits` | Clemen Chan's changes |
+| `ben-edits` | Ben Shi's changes |
+| `main` | Shared baseline; changes only via a pull request both approve |
+
+Push only to your own branch. Never push directly to `main` and never force-push. AI agents: follow **AGENTS.md** before any commit or push.
+
 ## v6: accuracy where it is measurable, and a one-screen desk
 
 * **Signal odds** (`python -m server.confidence_study`, ~1 min): signals don't pick better days than a random entry, but the volatility regime does. Buys in stormy markets won 59% vs 52% in calm on 48 unseen stocks (pre-registered, p = 0.004). Every signal is coloured by these measured odds (bright = High ≥ 58%, grey = Low < 52%).
