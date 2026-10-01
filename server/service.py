@@ -20,7 +20,9 @@ from .rider import build_rider
 from .tape import build_tape, reconcile, RECENT
 from . import journal
 from .forecast import build_forecasts
+from .seasonal import build_seasonality
 from .sessions import completed_bars
+from .provisional import build_bar
 
 log = logging.getLogger("keel")
 
@@ -110,15 +112,15 @@ def _events(model) -> list:
     return sorted(out, key=lambda e: e['date'])
 
 
-def _daily_payload(bars: list[dict], geom: dict, span: str, events=(), signal_history=None) -> dict:
+def _daily_payload(bars: list[dict], geom: dict, span: str, events=(), signal_calls=None) -> dict:
     view = _view(bars, span)
     start = len(bars) - len(view)
-    drawing = make_drawing(bars, geom, start)
+    drawing = make_drawing(bars, geom, start, extend=0)   # lines stop at the last bar: no extrapolation
     return {
         "range": span,
         "mode": "daily",
         "markers": [{"time":e["date"], "side":e["side"], "reason":e["reason"], "engine":e.get("engine","swing")} for e in events if e["date"] >= view[0]["date"]],
-        "signal_markers": [{"time": d, **v} for d, v in sorted((signal_history or {}).items()) if d >= view[0]["date"]],
+        "call_markers": {k: [c for c in v if c["time"] >= view[0]["date"]] for k, v in (signal_calls or {}).items()},
         "bars": [
             {
                 "time": bar["date"],
@@ -135,8 +137,26 @@ def _daily_payload(bars: list[dict], geom: dict, span: str, events=(), signal_hi
     }
 
 
-def _intra_payload(bars: list[dict], span: str) -> dict:
+def _intraday_calls(bars: list[dict], signal_calls) -> dict:
+    """Daily-bar calls placed on the last regular-session 5-minute bar of the day they fired."""
+    from .sessions import calendar
+    cal = calendar()
+    days = {b["date"] for b in bars}
+    close_bar = {}
+    for day in days:
+        if not cal.is_session(day):
+            continue
+        end = cal.session_close(day).timestamp()
+        rows = [b["time"] for b in bars if b["date"] == day and b["time"] < end]
+        if rows:
+            close_bar[day] = max(rows)
+    return {k: [{"time": close_bar[c["time"]], "side": c["side"]} for c in v if c["time"] in close_bar]
+            for k, v in (signal_calls or {}).items()}
+
+
+def _intra_payload(bars: list[dict], span: str, signal_calls=None) -> dict:
     return {
+        "call_markers": _intraday_calls(bars, signal_calls),
         "range": span,
         "mode": "intraday",
         "bars": [
@@ -214,8 +234,9 @@ def build_model(bars, btc, macro, mark, desk: str = "mstr", factor_name: str = "
     model['swing']['status'] = build_status(bars, model['swing']['metrics'].get('market_ok'))
     model['rider'] = build_rider(bars)
     model['signals'] = build_tape(bars, (macro or {}).get('qqq') or [])
-    model['signal_history'] = (model['signals'] or {}).pop('history', {})
+    model['signal_calls'] = (model['signals'] or {}).pop('calls', {})
     model['forecasts'] = build_forecasts(bars)
+    model['seasonality'] = build_seasonality(bars, (macro or {}).get('qqq') or [])
     slot.update(bars=bars, geom=model['geom'], model=model, signature=signature)
     return deepcopy(model)
 
@@ -223,8 +244,8 @@ def build_model(bars, btc, macro, mark, desk: str = "mstr", factor_name: str = "
 def _journal(desk, bars, model):
     """Append today's triggers to the journal. Never allowed to break a dashboard."""
     tape = model.get('signals')
-    if not tape:
-        return
+    if not tape or tape.get('provisional'):
+        return   # only official, completed bars are journaled
     try:
         by_date = {b['date']: [] for b in bars[-RECENT:]}
         for f in tape['recent_fires']:
@@ -232,6 +253,29 @@ def _journal(desk, bars, model):
         tape['journal'] = journal.record(desk, bars, by_date, tape['rule_version'], log_from=tape['as_of'])
     except Exception:
         log.warning('journal write failed', exc_info=True)
+
+
+async def _with_provisional(feed, symbol, daily, quality, warnings):
+    """If the ONLY thing missing is the newest finished session, build it from 5-minute data."""
+    expected = quality.get('expected_session')
+    if not daily or not quality.get('stale') or quality.get('recent_missing') != [expected] or daily[-1]['date'] >= expected:
+        return daily, quality
+    try:
+        bar = build_bar(await feed.intraday('5D', symbol), expected, daily)
+    except Exception:
+        log.warning('provisional bar failed', exc_info=True)
+        return daily, quality
+    if not bar:
+        return daily, quality
+    how = bar['volume_basis']
+    quality = {**quality, 'stale': False, 'recent_missing': [], 'as_of': expected,
+               'provisional': {'date': expected, 'volume_basis': how,
+                               'volume_scale': None if bar['volume_scale'] is None else round(bar['volume_scale'], 3)}}
+    volume_note = (f"volume rescaled by {bar['volume_scale']:.2f}x to match consolidated volume" if how == 'scaled'
+                   else "volume could not be calibrated reliably, so it is assumed average and volume-gated signals stay quiet")
+    warnings.append(f"Nasdaq has not posted the {expected} daily bar yet. KEEL is using a provisional bar built from 5-minute data "
+                    f"({volume_note}); it is replaced automatically and never journaled.")
+    return daily + [bar], quality
 
 
 def _quality_gate(model, quality, feed, desk, warnings):
@@ -243,8 +287,12 @@ def _quality_gate(model, quality, feed, desk, warnings):
     quality['dropped_bars'] = [r['date'] for r in notes.get('dropped', [])][-10:]
     quality['blocked'] = quality['stale'] or bool(stale) or bool(quality.get('recent_missing'))
     model['data_quality'] = quality
+    if quality.get('provisional') and model.get('signals'):
+        model['signals']['provisional'] = quality['provisional']
     if quality['blocked']:
-        warnings.append('Swing entries blocked: a required feed is stale, incomplete, or failed to refresh.')
+        why = ('missing daily bar for ' + ', '.join(quality['recent_missing'][-3:])) if quality.get('recent_missing') else \
+              ('failed refresh: ' + ', '.join(stale)) if stale else 'daily history is stale'
+        warnings.append(f'Swing entries blocked: a required feed is stale, incomplete, or failed to refresh ({why}).')
         model['swing']['label'] = 'Data blocked'
         model['swing']['action_if_flat'] = 'Wait for complete, current data'
         model['swing']['plan'] = None
@@ -253,6 +301,7 @@ def _quality_gate(model, quality, feed, desk, warnings):
             model['rider']['now'] = 'Wait for complete, current data.'
         if model.get('signals'):
             model['signals']['blocked'] = True
+            model['signals']['blocked_reason'] = why
     if quality['excluded_unfinished']:
         warnings.append('The unfinished daily candle is excluded; swing signals use the last completed regular session.')
 
@@ -274,7 +323,9 @@ async def _dashboard_mstr(feed: Feed) -> dict:
     fetched_at = time.time()
     quotes = await feed.quotes()
     daily, btc, macro, analyst, earnings, treasury = await _gather_rest(feed, warnings)
+    next_earnings = await _soft("Next earnings date", feed.earnings_date("MSTR"), warnings, None)
     daily, quality = completed_bars(daily or [])
+    daily, quality = await _with_provisional(feed, "MSTR", daily, quality, warnings)
     quote = _pack_quote(quotes, fetched_at)
     mark = quote["mark"] or quote["last"]
     btc_leg = (quote.get("legs") or {}).get("btc")
@@ -292,7 +343,7 @@ async def _dashboard_mstr(feed: Feed) -> dict:
             if not quality['blocked']:
                 _journal("mstr", daily, model)
             model['reconciliation'] = reconcile(model)
-            chart = _daily_payload(daily, model["geom"], "1Y", _events(model), model.get("signal_history"))
+            chart = _daily_payload(daily, model["geom"], "1Y", _events(model), model.get("signal_calls"))
         except Exception as exc:
             log.warning("model failed", exc_info=True)
             warnings.append(f"The model didn't run ({exc.__class__.__name__}).")
@@ -347,6 +398,7 @@ async def _dashboard_mstr(feed: Feed) -> dict:
             "signals": model.get("signals"),
             "reconciliation": model.get("reconciliation"),
             "forecasts": model["forecasts"],
+            "seasonality": model.get("seasonality"),
             "data_quality": model["data_quality"],
         }
         public_model["beta"]["equity"] = quote.get("equity_beta")
@@ -369,6 +421,7 @@ async def _dashboard_mstr(feed: Feed) -> dict:
         "story": story,
         "news": news,
         "sentiment": tape_sentiment(news, "mstr"),
+        "events": {"earnings": next_earnings},
         "chart": chart,
         "desk": "mstr",
         "factor": None,
@@ -382,7 +435,10 @@ async def _dashboard_tsla(feed: Feed) -> dict:
     fetched_at = time.time()
     quotes = await feed.quotes_for("TSLA")
     daily, market, analyst, earnings = await _gather_tsla(feed, warnings)
+    next_earnings = await _soft("Next earnings date", feed.earnings_date("TSLA"), warnings, None)
+    quarters = await _soft("Tesla quarterly data", feed.tesla_quarters(), warnings, None)
     daily, quality = completed_bars(daily or [])
+    daily, quality = await _with_provisional(feed, "TSLA", daily, quality, warnings)
     quote = _pack_quote(quotes, fetched_at, "TSLA")
     mark = quote["mark"] or quote["last"]
     qqq_pairs = (market or {}).get("qqq") or []
@@ -410,7 +466,7 @@ async def _dashboard_tsla(feed: Feed) -> dict:
                 _journal("tsla", daily, model)
             model['reconciliation'] = reconcile(model)
             factor = market_link(closes, qqq, yld)
-            chart = _daily_payload(daily, model["geom"], "1Y", _events(model), model.get("signal_history"))
+            chart = _daily_payload(daily, model["geom"], "1Y", _events(model), model.get("signal_calls"))
         except Exception as exc:
             log.warning("tsla model failed", exc_info=True)
             warnings.append(f"The model didn't run ({exc.__class__.__name__}).")
@@ -437,6 +493,7 @@ async def _dashboard_tsla(feed: Feed) -> dict:
             "signals": model.get("signals"),
             "reconciliation": model.get("reconciliation"),
             "forecasts": model["forecasts"],
+            "seasonality": model.get("seasonality"),
             "data_quality": model["data_quality"],
         }
         public_model["beta"]["equity"] = quote.get("equity_beta")
@@ -461,6 +518,8 @@ async def _dashboard_tsla(feed: Feed) -> dict:
         "story": story,
         "news": news,
         "sentiment": tape_sentiment(news, "tsla"),
+        "events": {"earnings": next_earnings},
+        "quarters": quarters,
         "chart": chart,
         "assumptions": TSLA_ASSUMPTIONS,
         "btc_fallback": None,
@@ -498,14 +557,14 @@ async def build_chart(feed: Feed, span: str, desk: str = "mstr") -> dict:
         raise ValueError(desk)
     if span in {"1D", "5D"}:
         bars = await feed.intraday(span, "TSLA" if desk == "tsla" else "MSTR")
-        return _intra_payload(bars, span)
+        return _intra_payload(bars, span, ((_cache[desk].get("model") or {}).get("signal_calls")))
     slot = _cache[desk]
     if not slot["bars"] or not slot["geom"]:
         await build_dashboard(feed, desk)
     slot = _cache[desk]
     if not slot["bars"] or not slot["geom"]:
         raise RuntimeError("daily history is not available")
-    return _daily_payload(slot["bars"], slot["geom"], span, _events(slot.get("model") or {}), (slot.get("model") or {}).get("signal_history"))
+    return _daily_payload(slot["bars"], slot["geom"], span, _events(slot.get("model") or {}), (slot.get("model") or {}).get("signal_calls"))
 
 
 def pack_quote_event(quotes: dict, symbol: str = "MSTR") -> dict:

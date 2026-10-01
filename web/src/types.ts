@@ -117,10 +117,11 @@ export type Model = {
   targets: { m1: Horizon; q1: Horizon };
   swing: Swing;
   rider?: Rider | null;
+  seasonality?: Seasonality | null;
   signals?: SignalTape | null;
   reconciliation?: Reconciliation | null;
   forecasts: SwingForecast[];
-  data_quality: { as_of: string; stale: boolean; blocked: boolean; repaired_bars?: string[]; dropped_bars?: string[] };
+  data_quality: { as_of: string; stale: boolean; blocked: boolean; repaired_bars?: string[]; dropped_bars?: string[]; provisional?: { date: string; volume_basis: "scaled" | "assumed"; volume_scale: number | null } };
   stance: Stance;
   regime: { score: number | null; label: string; sentence: string; signals: Signal[] };
   beta: {
@@ -221,7 +222,7 @@ export type ChartPayload = {
   support: Point[];
   resistance: Point[];
   vwap: Point[];
-  signal_markers?: { time: string; buy: number; sell: number }[];
+  call_markers?: Record<DialName, { time: string | number; side: "buy" | "sell" }[]>;
 };
 
 export type FactorLink = {
@@ -257,11 +258,13 @@ export type Dashboard = {
   chart: ChartPayload | null;
   assumptions: string[];
   btc_fallback: number | null;
+  events?: { earnings: NextEarnings };
+  quarters?: TeslaQuarters | null;
 };
 
 export type RangeKey = "1D" | "5D" | "1M" | "6M" | "1Y" | "5Y" | "10Y";
 export type HorizonKey = "m1" | "q1";
-export type Layers = { trend: boolean; ma: boolean; targets: boolean; parity: boolean; signals: boolean };
+export type Layers = { trend: boolean; ma: boolean; targets: boolean; parity: boolean; signals: boolean; range: boolean };
 
 export type TradeStats = {
   trades: number; win_rate: number | null; expectancy_r: number | null;
@@ -292,7 +295,7 @@ export type Swing = {
   paper_pending_exit: string | null;
 };
 export type SwingForecast = {
-  sessions: number; price: number; selected: string; low: number | null; high: number | null;
+  sessions: number; as_of?: string; target_date?: string; one_sigma_low?: number; one_sigma_high?: number; price: number; selected: string; low: number | null; high: number | null;
   measured_coverage: number | null; coverage_n: number;
   evaluation: Record<string, { mape: number | null; n: number; direction_accuracy: number | null }>;
 };
@@ -309,18 +312,35 @@ export type Rider = {
 
 export type SignalEvidenceSide = {
   n: number; edge: number | null; ci95: [number, number] | null; hit: number | null; p_bh: number | null;
+  alpha_edge?: number | null; alpha_ci95?: [number, number] | null; t?: number | null; dsr?: number | null;
   verdict: string | null; per_year: number; holdout_time_edge: number | null; holdout_ticker_edge: number | null;
 };
 export type SignalRow = {
   id: string; name: string; family: string; buy_rule: string; sell_rule: string;
   state: "buy" | "sell" | "none"; fired_today: "buy" | "sell" | null; age: number | null; ttl: number;
-  buys_1y: number; sells_1y: number;
+  buys_1y: number; sells_1y: number; hold: number; plain_buy: string; plain_sell: string;
   evidence: { buy: SignalEvidenceSide; sell: SignalEvidenceSide;
     trades: { n: number; mean_r: number | null; win_rate: number | null; null_median: number | null; p_vs_null: number | null };
     confirm?: { trades: number; mean_r: number; null_median: number; p: number } | null } | null;
 };
-export type SignalFire = { date: string; id: string; name: string; side: "BUY" | "SELL"; close: number; atr14: number };
+export type SignalFire = { date: string; id: string; name: string; side: "BUY" | "SELL"; close: number; atr14: number; plain: string };
+export type SignalLogDay = { date: string; close: number; change_pct: number; sessions_ago: number;
+  fires: { id: string; name: string; family: string; side: "BUY" | "SELL"; plain: string }[] };
+export type DialName = "strict" | "balanced" | "active";
+export type DialSideEvidence = { calls_per_year: number; share_of_days: number; n: number; edge: number | null;
+  ci95: [number, number] | null; alpha_edge: number | null; t: number | null; focus_n: number | null; focus_edge: number | null };
+export type DialSetting = {
+  state: "buy" | "sell" | "neutral"; since: number; rule: string; calls_1y: number;
+  last_call: { date: string; side: "buy" | "sell"; sessions_ago: number } | null;
+  drivers: { id: string; name: string; family: string; age: number }[];
+  evidence: { rule: string; buy: DialSideEvidence; sell: DialSideEvidence } | null;
+};
+export type Dial = Record<DialName, DialSetting> & {
+  counts: { net: number; buys: number; sells: number; fam_buys: number; fam_sells: number; fresh_sessions: number };
+};
 export type TapeEvidence = {
+  hurdles?: { t: number; dsr: number; fdr_q: number; trial_looks: number } | null;
+  best?: { t: number | null; dsr: number | null; validated: number; sides: number };
   rule_version: string; stale: boolean; universe: number; input_sha256: string; confirmed: boolean;
   agreement: { monotonic: boolean; bands: Record<string, number | null>; spread: number | null };
   confirmation: { tickers: number; trend: { estimate: number; ci95: [number, number]; p: number };
@@ -328,9 +348,10 @@ export type TapeEvidence = {
 };
 export type SignalTape = {
   as_of: string; rule_version: string; rows: SignalRow[]; recent_fires: SignalFire[];
-  active_buys: number; active_sells: number; total: number; blocked?: boolean;
+  active_buys: number; active_sells: number; total: number; blocked?: boolean; blocked_reason?: string;
   agreement: { score: number; label: string; families: Record<string, number> };
   generic_plan: { reference: number; atr14: number; stop: number; target: number; risk_pct: number; rule: string };
+  dial: Dial; log: SignalLogDay[]; provisional?: { date: string; volume_basis: "scaled" | "assumed"; volume_scale: number | null };
   evidence: TapeEvidence | null; note: string; journal?: { logged: number; restated: number };
 };
 export type Reconciliation = {
@@ -341,3 +362,24 @@ export type JournalView = {
     logged_at: number; forward: Record<string, number> }[];
   sessions_logged: number; first: string | null; last: string | null; restatements: number; note: string;
 };
+
+export type NextEarnings = { date: string; estimated: boolean; consensus_eps: number | null } | null;
+export type SeasonStats = {
+  n: number; mean?: number; edge?: number; baseline?: number; median?: number; hit?: number;
+  t?: number | null; p?: number | null; distinguishable?: boolean; vs_bench_mean?: number | null;
+  years?: { year: number; return: number; bench: number | null; start?: string }[];
+};
+export type Seasonality = {
+  as_of: string; quarters: Record<"Q1" | "Q2" | "Q3" | "Q4", SeasonStats>; forward: Record<"1m" | "2m", SeasonStats>;
+  average_quarter: number; slices_examined: number; alpha: number; note: string;
+};
+export type QuarterRow = {
+  quarter: string; end: string; deliveries: number | null; production: number | null; storage_gwh: number | null;
+  revenue: number | null; net_income: number | null; gross_margin: number | null; operating_margin: number | null;
+  revenue_yoy: number | null; deliveries_yoy: number | null; filed: string | null; delivery_release: string | null;
+};
+export type UpcomingQuarter = {
+  quarter: string; ended: boolean; end: string; deliveries_expected: string | null; deliveries_reported: boolean;
+  earnings_date: string | null; earnings_confirmed: boolean; earnings_consensus_eps?: number | null; prior_year: Partial<QuarterRow>;
+};
+export type TeslaQuarters = { quarters: QuarterRow[]; upcoming: UpcomingQuarter[]; sources: string[] };

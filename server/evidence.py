@@ -25,8 +25,10 @@ _VERDICT = {'Promising, unconfirmed': 'Unconfirmed'}
 def _side(block):
     h = block['h10']
     a = h['all']
+    al = (block.get('alpha') or {}).get('all', {})
     return {'n': a.get('n', 0), 'edge': a.get('mean_edge'), 'ci95': a.get('ci95'), 'hit': a.get('hit'),
-            'p_bh': a.get('p_bh'), 'verdict': _VERDICT.get(block.get('verdict'), block.get('verdict')),
+            'alpha_edge': al.get('mean_edge'), 'alpha_ci95': al.get('ci95'), 't': al.get('t'), 'dsr': al.get('dsr'),
+            'p_bh': al.get('p_bh', a.get('p_bh')), 'verdict': _VERDICT.get(block.get('verdict'), block.get('verdict')),
             'per_year': block['triggers_per_ticker_year'],
             'holdout_time_edge': h['holdout_time'].get('mean_edge'),
             'holdout_ticker_edge': h['holdout_tickers'].get('mean_edge')}
@@ -50,6 +52,18 @@ def load():
         for sid, row in conf['per_signal'].items():
             out['signals'][sid]['confirm'] = {'trades': row['trades'], 'mean_r': row['mean_r'],
                                               'null_median': row['null_median'], 'p': row['p_vs_null']}
+    out['hurdles'] = ev.get('hurdles')
+    sides = [out['signals'][k][sd] for k in out['signals'] for sd in ('buy', 'sell')]
+    out['best'] = {'t': max((x['t'] for x in sides if x.get('t') is not None), default=None),
+                   'dsr': max((x['dsr'] for x in sides if x.get('dsr') is not None), default=None),
+                   'validated': sum(x.get('verdict') == 'Validated' for x in sides), 'sides': len(sides)}
+    out['dial'] = {}
+    for name, d in (ev.get('dial') or {}).items():
+        side = lambda k: {'calls_per_year': d[k]['calls_per_ticker_year'], 'share_of_days': d[k]['days_in_state'],
+                          'n': d[k]['raw']['n'], 'edge': d[k]['raw'].get('mean_edge'), 'ci95': d[k]['raw'].get('ci95'),
+                          'alpha_edge': d[k]['alpha'].get('mean_edge'), 't': d[k]['alpha'].get('t'),
+                          'focus_n': d[k]['raw']['focus'].get('n'), 'focus_edge': d[k]['raw']['focus'].get('mean_edge')}
+        out['dial'][name] = {'rule': d['rule'], 'buy': side('buy'), 'sell': side('sell')}
     c = ev['conviction']
     out['agreement'] = {'monotonic': c['monotonic'], 'bands': {k: c['all'][k].get('mean_edge') for k in c['labels']},
                         'spread': c['spread_strong_buy_minus_strong_sell']}

@@ -1,0 +1,20 @@
+{
+ "rounds": [
+  {
+   "name": "round-1 exploratory event study",
+   "looks": 109,
+   "detail": "18 signals x buy/sell x 3 horizons, plus the agreement score"
+  },
+  {
+   "name": "round-2 pre-registered confirmation (unseen tickers)",
+   "looks": 17,
+   "detail": "H1-H4, two supplementary pooled tests, 11 per-signal comparisons against random entries"
+  },
+  {
+   "name": "round-3 alpha-adjusted rerun and sensitivity dial",
+   "looks": 42,
+   "detail": "18 signals x buy/sell on factor-adjusted returns; 3 dial settings x buy/sell"
+  }
+ ],
+ "total_looks": 168
+}

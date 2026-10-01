@@ -38,6 +38,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from . import signals as S
+from . import stats as ST
 from .indicators import sanitize_bars, validate_bars
 from .swing import Config, replay
 
@@ -48,6 +49,9 @@ FOCUS = ('MSTR', 'TSLA')
 COST = 0.0010
 BOOT = 2000
 MIN_BASE = 200
+FACTOR_NAMES = ('SPY', 'IWM')   # used as factor proxies, so excluded from alpha-adjusted tests
+T_HURDLE = 3.0                  # Harvey-Liu-Zhu bar for a newly claimed predictor
+DSR_BAR = 0.95
 
 
 # ------------------------------------------------------------------ data
@@ -68,7 +72,50 @@ def load(root):
     return data, bench, group
 
 
-def prep(sym, bars, bench_pairs):
+def make_factors(data, bench):
+    """Date-indexed open/close for the three factor proxies: market (SPY), size (IWM-SPY), growth (QQQ-SPY)."""
+    series = {'SPY': data['SPY'], 'IWM': data['IWM'], 'QQQ': bench}
+    return {k: {'o': {b['date']: b['open'] for b in v}, 'c': {b['date']: b['close'] for b in v}} for k, v in series.items()}
+
+
+def _fac(F, name, d0, d1, field0, field1):
+    a, b = F[name][field0].get(d0), F[name][field1].get(d1)
+    return None if a is None or b is None else b / a - 1
+
+
+def _factor_triplet(F, d0, d1, f0, f1):
+    spy, iwm, qqq = (_fac(F, k, d0, d1, f0, f1) for k in ('SPY', 'IWM', 'QQQ'))
+    return None if None in (spy, iwm, qqq) else (spy, iwm - spy, qqq - spy)
+
+
+def alpha_returns(x, fwd, F):
+    """Forward returns net of market, size and growth exposure using betas known BEFORE the signal bar."""
+    n, dates, c = x.n, x.dates, x.c
+    y = [None] + [c[i] / c[i - 1] - 1 for i in range(1, n)]
+    daily = [None] + [_factor_triplet(F, dates[i - 1], dates[i], 'c', 'c') for i in range(1, n)]
+    cols = [[(t[k] if t else None) for t in daily] for k in range(3)]
+    betas = ST.rolling_betas(y, cols)
+    afwd, abase = {}, {}
+    for h in HORIZONS:
+        a = [None] * n
+        for j in range(n):
+            if fwd[h][j] is None or betas[j] is None:
+                continue
+            f = _factor_triplet(F, dates[j + 1], dates[j + h], 'o', 'c')
+            if f is not None:
+                a[j] = fwd[h][j] - sum(b * v for b, v in zip(betas[j], f))
+        b_, total, count = [None] * n, 0.0, 0
+        for i in range(n):
+            j = i - h
+            if j >= 0 and a[j] is not None:
+                total += a[j]
+                count += 1
+            b_[i] = total / count if count >= MIN_BASE else None
+        afwd[h], abase[h] = a, b_
+    return afwd, abase
+
+
+def prep(sym, bars, bench_pairs, factors=None):
     x, trig = S.compute(bars, bench_pairs)
     n, o, c = x.n, x.o, x.c
     fwd, base = {}, {}
@@ -82,25 +129,45 @@ def prep(sym, bars, bench_pairs):
                 count += 1
             b[i] = total / count if count >= MIN_BASE else None
         fwd[h], base[h] = f, b
-    return {'sym': sym, 'x': x, 'trig': trig, 'fwd': fwd, 'base': base}
+    p = {'sym': sym, 'x': x, 'trig': trig, 'fwd': fwd, 'base': base, 'afwd': None, 'abase': None}
+    if factors is not None and sym not in FACTOR_NAMES:
+        p['afwd'], p['abase'] = alpha_returns(x, fwd, factors)
+    return p
 
 
 # ------------------------------------------------------------------ statistics
 
-def events_for(p, sid, side, h, dedupe=True):
-    """(index, date, month, raw, edge, outcome_date); edge > 0 always means 'signal was useful'."""
+def events_at(p, indices, side, h, dedupe=True, alpha=False):
+    """(index, date, month, raw, edge, outcome_date); edge > 0 always means 'signal was useful'.
+    With ``alpha`` the returns are net of market/size/growth exposure (None if unavailable)."""
     out, last = [], -10 ** 9
-    x, trig = p['x'], p['trig'][sid][side]
+    x = p['x']
+    fwd, base = (p['afwd'], p['abase']) if alpha else (p['fwd'], p['base'])
+    if fwd is None:
+        return out
     sign = 1.0 if side == 'buy' else -1.0
-    for i in range(S.WARMUP, x.n):
-        if not trig[i]:
+    for i in indices:
+        if i < S.WARMUP:
             continue
-        f, b = p['fwd'][h][i], p['base'][h][i]
+        f, b = fwd[h][i], base[h][i]
         if f is None or b is None or (dedupe and i - last < h):
             continue
         last = i
         out.append((i, x.dates[i], x.dates[i][:7], f, sign * (f - b), x.dates[i + h]))
     return out
+
+
+def events_for(p, sid, side, h, dedupe=True, alpha=False):
+    trig = p['trig'][sid][side]
+    return events_at(p, [i for i, t in enumerate(trig) if t], side, h, dedupe, alpha)
+
+
+def monthly_means(ev):
+    months = defaultdict(lambda: [0.0, 0])
+    for e in ev:
+        months[e[2]][0] += e[4]
+        months[e[2]][1] += 1
+    return [months[m][0] / months[m][1] for m in sorted(months)]
 
 
 def summarize(ev):
@@ -157,14 +224,17 @@ def benjamini_hochberg(pvals):
     return adj
 
 
-def verdict(pooled, p_adj, holdout_time, holdout_tk):
-    """Fixed before the first run. 'Validated' needs all four; 'Wrong way' is significant reversal."""
+def verdict(pooled, p_adj, holdout_time, holdout_tk, t=None, dsr=None):
+    """Judged on factor-adjusted alpha. 'Validated' needs every one of: BH q < 0.10, month-clustered t >= 3,
+    deflated Sharpe >= 0.95, and a positive edge in both holdouts. 'Wrong way' is a reliable reversal (clustered t <= -2)."""
     if pooled.get('n', 0) < 60:
         return 'Too few events'
     edge = pooled['mean_edge']
-    if edge < 0 and pooled.get('p_wrong') is not None and pooled['p_wrong'] < 0.05:
+    if t is None:
+        t = pooled.get('t')
+    if edge < 0 and t is not None and t <= -2.0:
         return 'Wrong way'
-    if (edge > 0 and p_adj is not None and p_adj < 0.10 and
+    if (edge > 0 and p_adj is not None and p_adj < 0.10 and (t or 0) >= T_HURDLE and (dsr or 0) >= DSR_BAR and
             holdout_time.get('n', 0) >= 20 and holdout_time.get('mean_edge', 0) > 0 and
             holdout_tk.get('n', 0) >= 20 and holdout_tk.get('mean_edge', 0) > 0):
         return 'Validated'
@@ -228,9 +298,10 @@ def _count(items):
 
 def study(data, bench, group, draws, log):
     bench_pairs = [(b['date'], b['close']) for b in bench]
+    factors = make_factors(data, bench)
     prepped = {}
     for sym, bars in data.items():
-        prepped[sym] = prep(sym, bars, bench_pairs)
+        prepped[sym] = prep(sym, bars, bench_pairs, factors)
     log(f'signals computed for {len(prepped)} symbols')
     ticker_years = sum((p['x'].n - S.WARMUP) / 252 for p in prepped.values())
     ty_hold = sum(sum(1 for d in p['x'].dates[S.WARMUP:] if d >= SPLIT) / 252 for p in prepped.values())
@@ -264,14 +335,26 @@ def study(data, bench, group, draws, log):
                         hb['by_year'][y] = {'n': len(yv), 'mean_edge': sum(e[4] for e in yv) / len(yv)}
                     hb['by_ticker'] = {s: summarize(v) for s, v in ev.items() if len(v) >= 5}
                 block[f'h{h}'] = hb
+            block['alpha'] = alpha_block(prepped, d.id, side, group)
             entry[side] = block
             flat.append((d.id, side))
         result[d.id] = entry
-    adj = benjamini_hochberg([result[i][sd][f'h{PRIMARY}']['all'].get('p') or 1.0 for i, sd in flat])
+    adj = benjamini_hochberg([result[i][sd]['alpha']['all'].get('p') or 1.0 for i, sd in flat])
+    srs = [ST.sharpe(result[i][sd]['alpha']['monthly']) for i, sd in flat if len(result[i][sd]['alpha']['monthly']) >= 12]
+    srs = [v for v in srs if v is not None]
+    var_sr = sum((v - sum(srs) / len(srs)) ** 2 for v in srs) / (len(srs) - 1)
+    n_trials = ST.ledger_total()
     for (sid, side), q in zip(flat, adj):
-        b = result[sid][side][f'h{PRIMARY}']
-        b['all']['p_bh'] = q
-        result[sid][side]['verdict'] = verdict(b['all'], q, b['holdout_time'], b['holdout_tickers'])
+        a = result[sid][side]['alpha']
+        a['all']['p_bh'] = q
+        a['all']['dsr'] = ST.deflated_sharpe(a['monthly'], n_trials, var_sr) if len(a['monthly']) >= 12 else None
+        a['n_trials'], a['var_sr'] = n_trials, var_sr
+        a['verdict_inputs'] = {'t': a['all'].get('t'), 'dsr': a['all']['dsr'], 'q': q}
+        result[sid][side]['verdict'] = verdict(a['all'], q, a['holdout_time'], a['holdout_tickers'],
+                                               a['all'].get('t'), a['all']['dsr'])
+        result[sid][side]['raw_verdict'] = verdict(result[sid][side][f'h{PRIMARY}']['all'], None,
+                                                   result[sid][side][f'h{PRIMARY}']['holdout_time'],
+                                                   result[sid][side][f'h{PRIMARY}']['holdout_tickers'])
     log('event study done')
 
     cfg_base = dict(cost_bps=COST * 10000, min_rr=1.5, cooldown=3, max_gap_atr=0.5)
@@ -292,6 +375,67 @@ def study(data, bench, group, draws, log):
         result[d.id]['trades'] = st
         log(f"trades {d.id}: {st['trades']}")
     return prepped, result
+
+
+def alpha_block(prepped, sid, side, group):
+    ev = {s: events_for(p, sid, side, PRIMARY, alpha=True) for s, p in prepped.items() if p['afwd'] is not None}
+    allev = [e for v in ev.values() for e in v]
+    hold_t = [e for e in allev if e[1] >= SPLIT]
+    hold_k = [e for s, v in ev.items() if group[s] == 'holdout' for e in v]
+    block = {'all': summarize(allev), 'holdout_time': summarize(hold_t), 'holdout_tickers': summarize(hold_k),
+             'monthly': monthly_means(allev)}
+    if allev:
+        lo, hi, p = bootstrap(allev)
+        block['all'].update({'ci95': [lo, hi] if lo is not None else None, 'p': p, 't': t_stat(allev),
+                             'p_wrong': None if p is None else bootstrap_p_wrong(allev)})
+    return block
+
+
+def write_ledger(path=ST.LEDGER):
+    """Every statistical look at a predictive claim, counted. Deflated Sharpe uses the running total."""
+    n_sig = len(S.SIGNALS)
+    rounds = [
+        {'name': 'round-1 exploratory event study', 'looks': n_sig * 2 * len(HORIZONS) + 1,
+         'detail': f'{n_sig} signals x buy/sell x {len(HORIZONS)} horizons, plus the agreement score'},
+        {'name': 'round-2 pre-registered confirmation (unseen tickers)', 'looks': 17,
+         'detail': 'H1-H4, two supplementary pooled tests, 11 per-signal comparisons against random entries'},
+        {'name': 'round-3 alpha-adjusted rerun and sensitivity dial', 'looks': n_sig * 2 + len(S.DIAL) * 2,
+         'detail': f'{n_sig} signals x buy/sell on factor-adjusted returns; {len(S.DIAL)} dial settings x buy/sell'},
+    ]
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    Path(path).write_text(json.dumps({'rounds': rounds, 'total_looks': sum(r['looks'] for r in rounds)}, indent=1))
+    return sum(r['looks'] for r in rounds)
+
+
+def dial_study(prepped, group, log):
+    """Evaluate each sensitivity setting's calls: how often it calls and what followed (10 sessions)."""
+    out = {}
+    ticker_years = sum((p['x'].n - S.WARMUP) / 252 for p in prepped.values())
+    for p in prepped.values():
+        p['fa'] = S.fresh_arrays(p['trig'], p['x'].n)
+    for setting in S.DIAL:
+        block = {'rule': S.DIAL_RULES[setting]}
+        series = {s: S.dial_series(p['fa'], setting, p['x'].n) for s, p in prepped.items()}
+        for side in ('buy', 'sell'):
+            onsets = {s: [i for i in range(1, len(v)) if v[i] == side and v[i - 1] != side] for s, v in series.items()}
+            calls = sum(len(v) for v in onsets.values())
+            res = {'calls_per_ticker_year': calls / ticker_years,
+                   'days_in_state': sum(sum(1 for x in v[S.WARMUP:] if x == side) for v in series.values()) /
+                                    sum(len(v) - S.WARMUP for v in series.values())}
+            for kind, alpha in (('raw', False), ('alpha', True)):
+                ev = {s: events_at(p, onsets[s], side, PRIMARY, alpha=alpha) for s, p in prepped.items()}
+                allev = [e for v in ev.values() for e in v]
+                entry = summarize(allev)
+                if allev:
+                    lo, hi, pv = bootstrap(allev, boot=1000)
+                    entry.update({'ci95': [lo, hi] if lo is not None else None, 'p': pv, 't': t_stat(allev)})
+                entry['holdout_time'] = summarize([e for e in allev if e[1] >= SPLIT])
+                entry['focus'] = summarize([e for s in FOCUS for e in ev.get(s, [])])
+                res[kind] = entry
+            block[side] = res
+        out[setting] = block
+        log(f"dial {setting}: buy {block['buy']['calls_per_ticker_year']:.1f}/yr sell {block['sell']['calls_per_ticker_year']:.1f}/yr")
+    return out
 
 
 def signal_trades(prepped, d, cfg_base, draws, rng):
@@ -425,16 +569,20 @@ def main():
     t0 = time.time()
     log = lambda m: print(f'[{time.time() - t0:5.0f}s] {m}', flush=True)
     data, bench, group = load(args.data_dir)
+    log(f'trial ledger: {write_ledger()} statistical looks to date')
     log(f'{len(data)} symbols, design={sum(v == "design" for v in group.values())}, holdout={sum(v == "holdout" for v in group.values())}')
     prepped, result = study(data, bench, group, args.null_draws, log)
     conv = conviction_study(prepped, group, result, log)
+    dial = dial_study(prepped, group, log)
     digest = hashlib.sha256(json.dumps({s: [b['close'] for b in bars] for s, bars in sorted(data.items())},
                                        separators=(',', ':')).encode()).hexdigest()
     out = {'rule_version': S.RULE_VERSION, 'primary_horizon': PRIMARY, 'split_date': SPLIT,
            'universe': {s: {'group': group[s], 'bars': len(b), 'from': b[0]['date'], 'to': b[-1]['date']}
                         for s, b in sorted(data.items())},
            'input_sha256': digest, 'cost_per_side': COST, 'bootstrap': {'resamples': BOOT, 'block': 'calendar month'},
-           'signals': result, 'conviction': conv}
+           'signals': result, 'conviction': conv, 'dial': dial,
+           'hurdles': {'t': T_HURDLE, 'dsr': DSR_BAR, 'fdr_q': 0.10, 'trial_looks': ST.ledger_total()},
+           'factors': 'market = SPY, size = IWM-SPY, growth = QQQ-SPY; rolling 252-day betas known before the signal bar'}
     dest = Path(args.output)
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_text(json.dumps(out, indent=1, allow_nan=False))

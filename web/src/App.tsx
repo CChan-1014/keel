@@ -3,6 +3,8 @@ import { SwingPanel, RiderPanel } from "./SwingPanel";
 import { ChartPane } from "./ChartPane";
 import { ago, analogue, betaPrice, cls, compactUsd, num, pct, prettyDay, px, sessionLabel } from "./format";
 import { SignalsPanel } from "./SignalsPanel";
+import { DIAL_LABEL, DIAL_ORDER, useStored } from "./dial";
+import { OutlookCard, QuartersCard, SeasonalCard } from "./OutlookPanels";
 import type { ChartPayload, Dashboard, FactorCard, HorizonKey, Layers, Likely, NewsItem, Quote, RangeKey, Sentiment } from "./types";
 
 type Desk = "mstr" | "tsla";
@@ -56,7 +58,8 @@ export function App() {
   const [shockSpan, setShockSpan] = useState<"h21" | "h63">("h21");
   const [filter, setFilter] = useState<(typeof FILTERS)[number][0]>("all");
   const [expanded, setExpanded] = useState(false);
-  const [layers, setLayers] = useState<Layers>({ trend: true, ma: true, targets: true, parity: true, signals: true });
+  const [dial, setDial] = useStored("keel.dial", "balanced" as import("./types").DialName, DIAL_ORDER);
+  const [layers, setLayers] = useState<Layers>({ trend: true, ma: true, targets: false, parity: true, signals: true, range: false });
 
   function chooseDesk(next: Desk) {
     if (next === desk) return;
@@ -163,6 +166,7 @@ export function App() {
   const mnav = parity ? mark / parity : null;
   const pnl = btcValue != null && treasury?.cost_usd != null ? btcValue - treasury.cost_usd : null;
   const model = dash?.model ?? null;
+  const ranges = (model?.forecasts ?? []).filter(f => (f.sessions === 21 || f.sessions === 42) && f.low != null && f.high != null).map(f => ({ label: f.sessions === 21 ? "1M" : "2M", low: f.low as number, high: f.high as number }));
   const target = model?.targets[horizon] ?? null;
   const upside = target && mark ? target.base / mark - 1 : null;
   const sigma = horizon === "m1" ? model?.levels.one_sigma_21 : model?.levels.one_sigma_63;
@@ -264,7 +268,7 @@ export function App() {
           )}
           <Stat k="Regime" v={model?.regime.label ?? "—"} d={model?.regime.score == null ? "macro incomplete" : `score ${model.regime.score.toFixed(2)}`} />
           <Stat k="Swing signal" v={model?.swing?.label ?? "—"} d={model?.swing ? `Paper · close ${model.swing.as_of}` : "waiting on history"} c={stanceClass(model?.swing?.label)} />
-          <Stat k="Signal tape" v={model?.signals ? `${model.signals.active_buys}▲ ${model.signals.active_sells}▼` : "—"} d={model?.reconciliation?.disagree ? "methods disagree" : model?.signals?.evidence?.confirmed ? "trend family confirmed" : "no confirmed edge"} c={model?.reconciliation?.disagree ? "down" : undefined} />
+          <Stat k="Signal desk" v={model?.signals ? `${model.signals.dial.counts.buys}▲ ${model.signals.dial.counts.sells}▼` : "—"} d={model?.reconciliation?.disagree ? "fresh · methods disagree" : "fresh · no confirmed edge"} c={model?.reconciliation?.disagree ? "down" : undefined} />
           <p className={live ? "live on" : "live"}>
             <i />
             {live ? "Connected" : "Reconnecting"}
@@ -294,31 +298,32 @@ export function App() {
             <div className="layers">
               <Layer on={layers.trend} label="Trendlines" swatch="#e4b15a" disabled={chart?.mode === "intraday"} click={() => setLayers({ ...layers, trend: !layers.trend })} />
               <Layer on={layers.ma} label="Averages" swatch="#b7d18c" disabled={chart?.mode === "intraday"} click={() => setLayers({ ...layers, ma: !layers.ma })} />
-              <Layer on={layers.signals} label="Signals" swatch="#8fd3ff" disabled={chart?.mode === "intraday"} click={() => setLayers({ ...layers, signals: !layers.signals })} />
-              <Layer on={layers.targets} label="Band" swatch="#f0d7a4" click={() => setLayers({ ...layers, targets: !layers.targets })} />
+              <Layer on={layers.signals} label="Buy/sell signals" swatch="#c5e09a" click={() => setLayers({ ...layers, signals: !layers.signals })} />
+              <Layer on={layers.range} label="1–2M range" swatch="#8fd3ff" disabled={chart?.mode === "intraday"} click={() => setLayers({ ...layers, range: !layers.range })} />
+              <Layer on={layers.targets} label="Old model overlays" swatch="#7a7060" disabled={chart?.mode === "intraday"} click={() => setLayers({ ...layers, targets: !layers.targets })} />
               {!tsla && <Layer on={layers.parity} label="Parity" swatch="#b7d18c" click={() => setLayers({ ...layers, parity: !layers.parity })} />}
             </div>
           </div>
-          {chart?.mode === "daily" && layers.trend && model?.trend.week_pct != null && (
+          {chart?.mode === "daily" && (
             <p className="chart-note">
-              63-session fitted trend {pct(model.trend.week_pct)} a week
-              {model.trend.reg_r2 != null ? ` · R² ${model.trend.reg_r2.toFixed(2)}` : ""}
-              {model.trend.support_touches != null ? ` · support ${model.trend.support_touches} touches` : ""}
-              {model.trend.resistance_touches != null ? ` · resistance ${model.trend.resistance_touches} touches` : ""}
-              {" · current fit redraws; EMA21 is causal · arrows are paper fills · blue marks = 3+ signals on one day"}
-              {(chart.range === "5Y" || chart.range === "10Y") && " · log scale"}
+              Support and resistance are drawn through confirmed past pivots and stop at today; they are not forecasts.
+              {layers.signals ? ` Green BUY / red SELL arrows are the “${DIAL_LABEL[dial]}” signals.` : ""}
+              {(chart.range === "5Y" || chart.range === "10Y") && " Log scale."}
             </p>
           )}
-          {chart?.mode === "intraday" && <p className="chart-note">Session VWAP. Trendlines are fit on the daily bars.</p>}
+          {chart?.mode === "intraday" && <p className="chart-note">Session VWAP (dotted). {layers.signals ? `BUY / SELL arrows are daily signals (“${DIAL_LABEL[dial]}” setting), shown at the close of the day they fired. Choose “Frequent” in the signals panel for more arrows.` : ""}</p>}
           {chartError && <p className="chart-note warn">{chartError}</p>}
-          <ChartPane payload={chart} horizon={horizon} target={target} parity={tsla ? null : parity} layers={layers} />
+          <ChartPane payload={chart} horizon={horizon} target={target} parity={tsla ? null : parity} layers={layers} dial={dial} ranges={ranges} />
           <p className="chart-credit">
             <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer">Charts by TradingView</a>
           </p>
         </section>
 
         <aside className="rail">
-          {model?.signals && <SignalsPanel tape={model.signals} recon={model.reconciliation} desk={tsla ? "tsla" : "mstr"} />}
+          {model?.signals && <SignalsPanel tape={model.signals} recon={model.reconciliation} desk={tsla ? "tsla" : "mstr"} dial={dial} setDial={setDial} />}
+          {model && <OutlookCard forecasts={model.forecasts ?? []} seasonality={model.seasonality} events={dash.events} quarters={dash.quarters} mark={mark} tsla={tsla} />}
+          {tsla && dash.quarters && <QuartersCard q={dash.quarters} />}
+          {model?.seasonality && <SeasonalCard s={model.seasonality} name={tsla ? "TSLA" : "MSTR"} />}
           {model?.rider && <RiderPanel r={model.rider} />}
           {model?.swing && <SwingPanel swing={model.swing} forecasts={model.forecasts ?? []} />}
           {model?.stance && (

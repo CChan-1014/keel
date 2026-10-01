@@ -8,6 +8,7 @@ from . import signals as S
 from .evidence import load as load_evidence
 
 RECENT = 10
+LOG_SESSIONS = 20
 
 
 def build_tape(bars, benchmark_pairs=()):
@@ -33,27 +34,61 @@ def build_tape(bars, benchmark_pairs=()):
             'state': 'buy' if stance > 0 else 'sell' if stance < 0 else 'none',
             'fired_today': 'buy' if t['buy'][i] else 'sell' if t['sell'][i] else None,
             'age': None if last is None or stance == 0 else i - last,
-            'ttl': d.ttl,
+            'ttl': d.ttl, 'hold': d.hold, 'plain_buy': S.PLAIN[d.id][0], 'plain_sell': S.PLAIN[d.id][1],
             'buys_1y': sum(t['buy'][year]), 'sells_1y': sum(t['sell'][year]),
             'evidence': ev})
         for k in range(max(S.WARMUP, n - RECENT), n):
             for side in ('buy', 'sell'):
                 if t[side][k]:
                     fires.append({'date': x.dates[k], 'id': d.id, 'name': d.name, 'side': side.upper(),
-                                  'close': x.c[k], 'atr14': x.atr[k]})
-    history = {}
-    for d, _ in S.SIGNALS:
-        for side in ('buy', 'sell'):
-            for k in range(S.WARMUP, n):
+                                  'close': x.c[k], 'atr14': x.atr[k], 'plain': S.PLAIN[d.id][0 if side == 'buy' else 1]})
+    fa = S.fresh_arrays(trig, n)
+    dial = {}
+    dial_evidence = (evidence or {}).get('dial', {})
+    for setting in S.DIAL:
+        ser = S.dial_series(fa, setting, n)
+        state = ser[i]
+        since = 0
+        while since < i and ser[i - since] == state:
+            since += 1
+        drivers = []
+        if state != 'neutral':
+            for d, _ in S.SIGNALS:
+                for k in range(i, max(-1, i - S.FRESH), -1):
+                    if trig[d.id][state][k]:
+                        drivers.append({'id': d.id, 'name': d.name, 'family': d.family, 'age': i - k})
+                        break
+        flips = [k for k in range(S.WARMUP, n) if ser[k] != 'neutral' and ser[k] != ser[k - 1]]
+        dial[setting] = {'state': state, 'since': since, 'drivers': drivers, 'rule': S.DIAL_RULES[setting],
+                         'last_call': {'date': x.dates[flips[-1]], 'side': ser[flips[-1]], 'sessions_ago': i - flips[-1]} if flips else None,
+                         'calls_1y': sum(1 for k in flips if k >= n - 252), 'evidence': dial_evidence.get(setting)}
+    dial['counts'] = {'net': fa['buys'][i] - fa['sells'][i], 'buys': fa['buys'][i], 'sells': fa['sells'][i],
+                      'fam_buys': fa['fam_buys'][i], 'fam_sells': fa['fam_sells'][i], 'fresh_sessions': S.FRESH}
+    # Plain-English log of every trigger in the last LOG_SESSIONS sessions, newest day first.
+    log = []
+    for k in range(n - 1, max(S.WARMUP - 1, n - 1 - LOG_SESSIONS), -1):
+        day = []
+        for d, _ in S.SIGNALS:
+            for side in ('buy', 'sell'):
                 if trig[d.id][side][k]:
-                    history.setdefault(x.dates[k], {'buy': 0, 'sell': 0})[side] += 1
+                    day.append({'id': d.id, 'name': d.name, 'family': d.family, 'side': side.upper(),
+                                'plain': S.PLAIN[d.id][0 if side == 'buy' else 1]})
+        if day:
+            log.append({'date': x.dates[k], 'close': x.c[k], 'change_pct': x.c[k] / x.c[k - 1] - 1,
+                        'sessions_ago': i - k, 'fires': day})
+    # Every call onset for the chart, per setting.
+    calls = {}
+    for setting in S.DIAL:
+        ser = S.dial_series(fa, setting, n)
+        calls[setting] = [{'time': x.dates[k], 'side': ser[k]} for k in range(S.WARMUP, n)
+                          if ser[k] != 'neutral' and ser[k] != ser[k - 1]]
     score, parts = S.conviction_at(st, i)
     c, a = x.c[i], x.atr[i]
     buys = [r['id'] for r in rows if r['state'] == 'buy']
     sells = [r['id'] for r in rows if r['state'] == 'sell']
     return {
-        'as_of': x.dates[i], 'rule_version': S.RULE_VERSION, 'history': history,
-        'rows': rows, 'recent_fires': sorted(fires, key=lambda f: (f['date'], f['id']), reverse=True),
+        'as_of': x.dates[i], 'rule_version': S.RULE_VERSION, 'calls': calls, 'log': log,
+        'rows': rows, 'dial': dial, 'recent_fires': sorted(fires, key=lambda f: (f['date'], f['id']), reverse=True),
         'active_buys': len(buys), 'active_sells': len(sells), 'total': len(rows),
         'agreement': {'score': score, 'label': S.conviction_label(score),
                       'families': {k: round(v, 3) for k, v in parts.items()}},
@@ -67,8 +102,9 @@ def build_tape(bars, benchmark_pairs=()):
     }
 
 
-_DIRECTION = {'Buy setup': 1, 'Long': 1, 'Buy': 1, 'Strong buy': 1,
-              'Exit / avoid': -1, 'Sell': -1, 'Strong sell': -1}
+_DIRECTION = {'Buy setup': 1, 'Long': 1, 'Buy': 1, 'Strong buy': 1, 'Buy bias': 1,
+              'Exit / avoid': -1, 'Sell': -1, 'Strong sell': -1, 'Sell bias': -1}
+_BIAS = {'buy': 'Buy bias', 'sell': 'Sell bias', 'neutral': 'Neutral'}
 
 
 def reconcile(model):
@@ -79,7 +115,10 @@ def reconcile(model):
             calls.append({'source': source, 'call': label, 'direction': _DIRECTION.get(label, 0)})
     add('Swing engine', (model.get('swing') or {}).get('label'))
     add('Trend rider', (model.get('rider') or {}).get('label'))
-    add('Signal agreement', ((model.get('signals') or {}).get('agreement') or {}).get('label'))
+    dial = (model.get('signals') or {}).get('dial') or {}
+    for setting in ('balanced', 'active'):
+        if setting in dial:
+            add(f'Signal dial · {setting.title()}', _BIAS[dial[setting]['state']])
     add('Legacy monthly vote', (model.get('stance') or {}).get('label'))
     dirs = {c['direction'] for c in calls}
     return {'calls': calls, 'disagree': 1 in dirs and -1 in dirs,

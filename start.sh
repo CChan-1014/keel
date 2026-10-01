@@ -14,4 +14,4 @@ if [ ! -d web/node_modules ] || [ web/package-lock.json -nt web/node_modules/.pa
   (cd web && npm ci)
 fi
 (cd web && npm run build)
-exec .venv/bin/uvicorn server.main:app --host 127.0.0.1 --port "$PORT"
+exec .venv/bin/uvicorn server.main:app --host 127.0.0.1 --port "$PORT" --timeout-graceful-shutdown 3

@@ -12,7 +12,7 @@ import {
   type Time,
   type UTCTimestamp,
 } from "lightweight-charts";
-import type { ChartPayload, Horizon, Layers } from "./types";
+import type { ChartPayload, DialName, Horizon, Layers } from "./types";
 
 type Candle = ISeriesApi<"Candlestick">;
 type Line = ISeriesApi<"Line">;
@@ -45,12 +45,16 @@ export function ChartPane({
   target,
   parity,
   layers,
+  dial,
+  ranges,
 }: {
   payload: ChartPayload | null;
   horizon: "m1" | "q1";
   target: Horizon | null;
   parity: number | null;
   layers: Layers;
+  dial: DialName;
+  ranges: { label: string; low: number; high: number }[];
 }) {
   const node = useRef<HTMLDivElement>(null);
   const box = useRef<Box | null>(null);
@@ -183,11 +187,9 @@ export function ChartPane({
     const daily = payload.mode === "daily";
     setLine(ref.ema21, payload.ema21 ?? [], daily && layers.ma);
     const fills = (payload.markers ?? []).map(m => ({ time: asTime(m.time), position: m.side === "BUY" ? "belowBar" as const : "aboveBar" as const, color: m.side === "BUY" ? "#c5e09a" : "#ef7d64", shape: m.side === "BUY" ? "arrowUp" as const : "arrowDown" as const, text: `${m.engine === "rider" ? "Rider" : "Paper"} ${m.side.toLowerCase()}` }));
-    const confluence = layers.signals ? (payload.signal_markers ?? []).flatMap(m => [
-      ...(m.buy >= 3 ? [{ time: asTime(m.time), position: "belowBar" as const, color: "#8fd3ff", shape: "circle" as const, text: `▲${m.buy}` }] : []),
-      ...(m.sell >= 3 ? [{ time: asTime(m.time), position: "aboveBar" as const, color: "#8fd3ff", shape: "circle" as const, text: `▼${m.sell}` }] : []),
-    ]) : [];
-    ref.candle.setMarkers(daily ? [...fills, ...confluence].sort((a, b) => String(a.time).localeCompare(String(b.time))) : []);
+    const calls = layers.signals ? (payload.call_markers?.[dial] ?? []).map(m => ({ time: asTime(m.time), position: m.side === "buy" ? "belowBar" as const : "aboveBar" as const, color: m.side === "buy" ? "#c5e09a" : "#ef7d64", shape: m.side === "buy" ? "arrowUp" as const : "arrowDown" as const, text: m.side === "buy" ? "BUY" : "SELL", size: 1.4 })) : [];
+    const order = (a: { time: Time }, b: { time: Time }) => typeof a.time === "number" && typeof b.time === "number" ? a.time - b.time : String(a.time).localeCompare(String(b.time));
+    ref.candle.setMarkers([...(daily && layers.targets ? fills : []), ...calls].sort(order));   // old paper-trade arrows ride with the legacy overlays
     setLine(ref.sma50, payload.sma50, daily && layers.ma);
     setLine(ref.sma200, payload.sma200, daily && layers.ma);
     setLine(ref.regression, payload.regression, daily && layers.trend);
@@ -199,7 +201,7 @@ export function ChartPane({
       ref.chart.timeScale().fitContent();
       fitted.current = key;
     }
-  }, [payload, layers.ma, layers.trend, layers.signals]);
+  }, [payload, layers.ma, layers.trend, layers.signals, layers.targets, dial]);
 
   useEffect(() => {
     const ref = box.current;
@@ -220,25 +222,31 @@ export function ChartPane({
     };
     const tag = horizon === "m1" ? "1M" : "1Q";
     const daily = payload?.mode === "daily";
-    const path = daily && layers.targets && target?.likely?.path ? target.likely.path : [];
+    const path = daily && layers.targets && target?.likely?.path ? target.likely.path : [];   // legacy projection, off by default
     ref.probable.setData(path.map((point) => ({ time: asTime(point.time), value: point.value })));
     const pathKey = `${payload?.range ?? ""}:${horizon}:${path.at(-1)?.time ?? ""}`;
     if (path.length > 1 && pathFit.current !== pathKey) {
       ref.chart.timeScale().fitContent();
       pathFit.current = pathKey;
     }
-    if (layers.targets && target) {
+    // Legacy scenario lines (uncalibrated blend); off by default and only on daily charts.
+    if (daily && layers.targets && target) {
       add(target.base, `${tag} base`, "#e4b15a", LineStyle.Solid);
       add(target.bull, `${tag} high`, "#f0d7a4", LineStyle.Dashed);
       add(target.bear, `${tag} low`, "#ef7d64", LineStyle.Dashed);
+      if (target.likely?.resistance) add(target.likely.resistance, `${tag} resistance`, "#d7a28a", LineStyle.Dashed);
     }
-    if (daily && layers.trend && target?.likely?.resistance) {
-      add(target.likely.resistance, `${tag} resistance`, "#d7a28a", LineStyle.Dashed);
+    // Honest empirical ranges: how far price has typically moved, not where it will go.
+    if (daily && layers.range) {
+      for (const r of ranges) {
+        add(r.high, `${r.label} range high`, "#8fd3ff", LineStyle.Dotted);
+        add(r.low, `${r.label} range low`, "#8fd3ff", LineStyle.Dotted);
+      }
     }
     if (layers.parity && parity && parity > 0) {
       add(parity, "BTC parity", "#b7d18c", LineStyle.Dotted);
     }
-  }, [payload, target, parity, layers.targets, layers.trend, horizon, mode]);
+  }, [payload, target, parity, layers.targets, layers.trend, layers.range, ranges, horizon, mode]);
 
   return <div className="chart-canvas" ref={node} />;
 }

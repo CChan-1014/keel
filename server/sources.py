@@ -21,6 +21,7 @@ from .parse import (
     parse_cnbc_quotes,
     parse_coingecko_treasury,
     parse_earnings,
+    parse_earnings_date,
     parse_nasdaq_history,
     parse_rss,
     classify_headline,
@@ -80,28 +81,33 @@ class Feed:
             if hit and now - hit[0] < ttl:
                 return hit[1]
             task = self.inflight.get(key)
-            if task is None:
+            if task is None or task.cancelled():
                 task = asyncio.create_task(self._store(key, factory))
                 self.inflight[key] = task
-        return await task
+        # Shield: one caller disconnecting (a closed browser tab) must not cancel the fetch other callers share.
+        return await asyncio.shield(task)
 
     async def _store(self, key: str, factory):
+        me = asyncio.current_task()
         try:
-            value = await factory()
-        except Exception:
+            try:
+                value = await factory()
+            except Exception:
+                async with self.lock:
+                    stale = self.store.get(key)
+                if stale:
+                    self.stale_keys.add(key)
+                    log.warning("refresh failed for %s; using the previous copy", key, exc_info=True)
+                    return stale[1]
+                raise
             async with self.lock:
+                self.store[key] = (time.monotonic(), value)
+                self.stale_keys.discard(key)
+            return value
+        finally:
+            # Always unregister, including on cancellation, or the key stays poisoned until restart.
+            if self.inflight.get(key) is me:
                 self.inflight.pop(key, None)
-                stale = self.store.get(key)
-            if stale:
-                self.stale_keys.add(key)
-                log.warning("refresh failed for %s; using the previous copy", key, exc_info=True)
-                return stale[1]
-            raise
-        async with self.lock:
-            self.store[key] = (time.monotonic(), value)
-            self.stale_keys.discard(key)
-            self.inflight.pop(key, None)
-        return value
 
     async def _json(self, url: str, headers: dict | None = None, params: dict | None = None):
         response = await self.client.get(url, headers=headers, params=params)
@@ -333,6 +339,26 @@ class Feed:
                 "primaryDocDescription": recent["primaryDocDescription"][i],
             })
         return {"cik": payload.get("cik") or cik, "name": payload.get("name"), "rows": rows}
+
+    async def sec_json(self, url: str):
+        return await self._json(url, headers={"User-Agent": SEC_UA, "Accept": "application/json"})
+
+    async def sec_text(self, url: str):
+        return await self._text(url, headers={"User-Agent": SEC_UA})
+
+    async def tesla_quarters(self):
+        from .tesla_quarters import fetch
+        return await self.cached("tesla-quarters", 6 * 3600, lambda: fetch(self))
+
+    async def earnings_date(self, symbol: str):
+        return await self.cached(f"earnings-date:{symbol}", 6 * 3600, lambda: self._earnings_date(symbol))
+
+    async def _earnings_date(self, symbol: str):
+        payload = await self._json(
+            f"https://api.nasdaq.com/api/analyst/{symbol}/earnings-date",
+            headers={"User-Agent": BROWSER, "Accept": "application/json", "Referer": "https://www.nasdaq.com/"},
+        )
+        return parse_earnings_date(payload)
 
     async def treasury(self) -> dict | None:
         return await self.cached("treasury", 600, self._treasury)

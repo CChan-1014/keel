@@ -137,10 +137,13 @@ class ResearchMathTests(unittest.TestCase):
         pooled = {'n': 500, 'mean_edge': 0.004, 'p_wrong': 0.9}
         good = {'n': 100, 'mean_edge': 0.003}
         bad = {'n': 100, 'mean_edge': -0.003}
-        self.assertEqual(verdict(pooled, 0.05, good, good), 'Validated')
-        self.assertEqual(verdict(pooled, 0.30, good, good), 'Promising, unconfirmed')
+        self.assertEqual(verdict(pooled, 0.05, good, good, t=3.4, dsr=0.97), 'Validated')
+        self.assertEqual(verdict(pooled, 0.05, good, good, t=2.4, dsr=0.97), 'Promising, unconfirmed')   # t below 3
+        self.assertEqual(verdict(pooled, 0.05, good, good, t=3.4, dsr=0.60), 'Promising, unconfirmed')   # deflated Sharpe too low
+        self.assertEqual(verdict(pooled, 0.30, good, good, t=3.4, dsr=0.97), 'Promising, unconfirmed')
         self.assertEqual(verdict(pooled, 0.05, bad, good), 'No edge')
-        self.assertEqual(verdict({'n': 500, 'mean_edge': -0.01, 'p_wrong': 0.01}, 0.9, bad, bad), 'Wrong way')
+        self.assertEqual(verdict({'n': 500, 'mean_edge': -0.01}, 0.9, bad, bad, t=-2.6), 'Wrong way')
+        self.assertEqual(verdict({'n': 500, 'mean_edge': -0.01}, 0.9, bad, bad, t=-0.9), 'No edge')       # negative but not reliable
         self.assertEqual(verdict({'n': 10, 'mean_edge': 0.1}, 0.0, good, good), 'Too few events')
 
     def test_sell_edge_is_positive_when_price_falls_below_baseline(self):
@@ -212,3 +215,80 @@ class EvidenceTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class StatsTests(unittest.TestCase):
+    def test_expected_max_sharpe_matches_the_known_value(self):
+        from . import stats
+        self.assertAlmostEqual(stats.expected_max_sharpe(100, 1.0), 2.53, places=1)
+        self.assertEqual(stats.expected_max_sharpe(1, 1.0), 0.0)
+
+    def test_deflated_sharpe_falls_as_trials_grow(self):
+        from . import stats
+        rng = random.Random(1)
+        xs = [rng.gauss(0.02, 0.1) for _ in range(120)]
+        one, many = stats.deflated_sharpe(xs, 1, 0.01), stats.deflated_sharpe(xs, 200, 0.01)
+        self.assertGreater(one, many)
+        self.assertGreater(one, 0.9)
+        self.assertLess(many, 0.5)
+        self.assertIsNone(stats.deflated_sharpe(xs[:5], 10, 0.01))
+
+    def test_rolling_betas_recover_loadings_and_never_peek(self):
+        from . import stats
+        rng = random.Random(2)
+        f = [[rng.gauss(0, 0.01) for _ in range(500)] for _ in range(3)]
+        y = [0.9 * f[0][i] + 0.3 * f[1][i] - 0.5 * f[2][i] + rng.gauss(0, 0.002) for i in range(500)]
+        b = stats.rolling_betas(y, f)
+        self.assertIsNone(b[100])
+        for got, want in zip(b[-1], (0.9, 0.3, -0.5)):
+            self.assertAlmostEqual(got, want, delta=0.1)
+        changed = y[:300] + [v + 5.0 for v in y[300:]]
+        self.assertEqual(stats.rolling_betas(changed, f)[300], b[300])   # beta at i ignores y[i] and later
+
+    def test_singular_systems_return_none(self):
+        from . import stats
+        self.assertIsNone(stats.solve3([[1, 2, 3], [2, 4, 6], [1, 1, 1]], [1, 2, 3]))
+
+
+class AlphaAndDialTests(unittest.TestCase):
+    def setUp(self):
+        from .research import make_factors
+        self.stock = walk(700, seed=11)
+        self.spy, self.iwm, self.qqq = walk(700, seed=12), walk(700, seed=13), walk(700, seed=14)
+        for series in (self.spy, self.iwm, self.qqq):
+            for a, b in zip(self.stock, series):
+                b['date'] = a['date']
+        self.F = make_factors({'SPY': self.spy, 'IWM': self.iwm}, self.qqq)
+
+    def test_alpha_returns_are_prefix_invariant(self):
+        from .research import prep
+        full = prep('X', self.stock, bench_pairs(self.stock), self.F)
+        cut = 520
+        short = prep('X', self.stock[:cut], bench_pairs(self.stock[:cut]), self.F)
+        for j in range(300, cut - 10):
+            self.assertEqual(full['afwd'][10][j], short['afwd'][10][j])
+            self.assertEqual(full['abase'][10][j], short['abase'][10][j])
+
+    def test_factor_etfs_are_excluded_from_alpha(self):
+        from .research import prep
+        self.assertIsNone(prep('SPY', self.spy, bench_pairs(self.spy), self.F)['afwd'])
+
+    def test_dial_nesting_and_warmup(self):
+        bars = walk(900)
+        x, trig = S.compute(bars, bench_pairs(bars))
+        fa = S.fresh_arrays(trig, x.n)
+        active, balanced = S.dial_series(fa, 'active', x.n), S.dial_series(fa, 'balanced', x.n)
+        self.assertTrue(all(v == 'neutral' for v in active[:S.WARMUP]))
+        for a, b in zip(active, balanced):
+            if b != 'neutral':
+                self.assertEqual(a, b)          # balanced is a strict subset of active's calls
+        self.assertGreater(sum(v != 'neutral' for v in active), sum(v != 'neutral' for v in balanced))
+
+    def test_dial_is_prefix_invariant(self):
+        bars = walk(900)
+        bm = bench_pairs(bars)
+        x, trig = S.compute(bars, bm)
+        full = {s: S.dial_series(S.fresh_arrays(trig, x.n), s, x.n) for s in S.DIAL}
+        x2, trig2 = S.compute(bars[:650], bm)
+        for s in S.DIAL:
+            self.assertEqual(full[s][:650], S.dial_series(S.fresh_arrays(trig2, x2.n), s, x2.n))

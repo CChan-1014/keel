@@ -326,3 +326,98 @@ h3 { color: var(--muted); font-size: 12px; letter-spacing: 0.14em; text-transfor
 .signals-card label { display: flex; justify-content: space-between; gap: 10px; align-items: center; margin: 8px 0; font-size: 13px; }
 .signals-card input[type="number"] { width: 110px; background: var(--bg-2); border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; text-align: right; }
 @media (max-width: 560px) { .sig-row { grid-template-columns: 1fr auto; } .sig-ev { grid-column: 1 / -1; } }
+
+/* Signal desk */
+.signals-card h3 { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.signals-card h3 small, .stance-pill small { font-size: 11px; color: var(--faint); letter-spacing: .06em; font-family: inherit; }
+.dial { margin-top: 12px; display: grid; gap: 8px; }
+.dial-seg { align-self: start; }
+.call { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: rgba(228, 177, 90, .04); }
+.call b { font-family: "Fraunces", Georgia, serif; font-size: 30px; letter-spacing: .04em; line-height: 1.05; }
+.call.up { border-color: rgba(197, 224, 154, .5); background: rgba(197, 224, 154, .07); }
+.call.down { border-color: rgba(239, 125, 100, .5); background: rgba(239, 125, 100, .07); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font-size: 11.5px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); }
+button.chip[aria-pressed="true"] { color: var(--gold-2); border-color: rgba(228, 177, 90, .55); background: rgba(228, 177, 90, .1); }
+.chip.up { color: var(--up); border-color: rgba(197, 224, 154, .4); } .chip.down { color: var(--down); border-color: rgba(239, 125, 100, .4); }
+.dial-ev { border-left: 2px solid var(--line); padding-left: 10px; }
+.fresh-head { display: flex; justify-content: space-between; align-items: baseline; margin-top: 8px; }
+button.link { background: none; border: 0; color: var(--gold-2); font-size: 12px; text-decoration: underline; text-underline-offset: 3px; padding: 0; }
+.sizer { display: flex; gap: 12px; flex-wrap: wrap; }
+.sizer label { margin: 4px 0; font-size: 12.5px; color: var(--muted); }
+.sizer input { width: 92px !important; }
+.fires { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 8px; }
+.fire { border: 1px solid var(--line); border-left-width: 4px; border-radius: 10px; padding: 8px 12px; display: grid; gap: 3px; }
+.fire.up { border-left-color: var(--up); } .fire.down { border-left-color: var(--down); }
+.fire-top { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.fire-top b { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 12px; letter-spacing: .08em; }
+.fire.up .fire-top b { color: var(--up); } .fire.down .fire-top b { color: var(--down); }
+.fire-top em { font-style: normal; margin-left: auto; }
+.timeline { display: grid; gap: 3px; margin: 6px 0 10px; }
+.tl-row { display: grid; grid-template-columns: 112px 1fr; gap: 8px; align-items: center; }
+.tl-name { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tl-cells { display: grid; gap: 1px; }
+.cell { display: inline-block; height: 11px; min-width: 2px; border-radius: 1px; background: rgba(228, 196, 150, .07); }
+.cell.buy, .state-buy { background: var(--up); } .cell.sell, .state-sell { background: var(--down); }
+.cell.both { background: linear-gradient(135deg, var(--up) 50%, var(--down) 50%); }
+.state-neutral { background: rgba(228, 196, 150, .07); }
+.tl-call .cell { height: 15px; }
+.tl-call .tl-name { color: var(--gold-2); }
+.tl-group h4 { margin: 8px 0 3px; font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--faint); font-weight: 500; }
+.tl-legend { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.tl-legend .cell { width: 10px; }
+.filters { margin: 10px 0 4px; }
+@media (max-width: 560px) { .tl-row { grid-template-columns: 78px 1fr; } .tl-name { font-size: 10px; } .call b { font-size: 26px; } }
+.call.suspended b { color: var(--gold-2); }
+.fires.dimmed { opacity: .45; filter: grayscale(.6); pointer-events: none; }
+.tl-legend span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.tl-legend span:last-child { white-space: normal; }
+
+/* Outlook, seasonality, Tesla quarters */
+.wins { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.win { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 4px; align-content: start; }
+.win-head { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.range { margin: 2px 0; font-family: "Fraunces", Georgia, serif; font-size: 22px; line-height: 1.15; }
+.range small { display: block; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 11px; color: var(--muted); }
+.outlook-card h3, .quarters-card h3 { margin: 14px 0 6px; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--faint); font-weight: 500; }
+.events, .upcoming { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.events li { display: grid; grid-template-columns: 96px 1fr; gap: 2px 10px; font-size: 13px; }
+.events li em { grid-column: 2; font-style: normal; }
+.upcoming li { display: grid; gap: 2px; border-left: 3px solid var(--line); padding-left: 10px; }
+.scroll-x { overflow-x: auto; margin: 8px -4px 4px; padding: 0 4px; }
+.qtable { min-width: 560px; font-size: 11.5px; }
+.qtable th, .qtable td { white-space: nowrap; padding: 6px 6px; }
+.qtable th.hl, .parts tr.hl th, .parts tr.hl td { color: var(--gold-2); }
+.yearbars { display: flex; align-items: center; gap: 12px; margin: 8px 0; }
+.yearbars > .fine { width: 62px; flex: none; }
+.yearbars .bars { display: flex; gap: 5px; }
+.yearbars .col { position: relative; width: 14px; height: 56px; display: block; }
+.yearbars .col::before { content: ""; position: absolute; left: -2px; right: -2px; top: 24px; height: 1px; background: var(--line); }
+.yearbars i { position: absolute; left: 0; width: 14px; border-radius: 2px; display: block; }
+.yearbars i.pos { background: var(--up); bottom: 32px; } .yearbars i.neg { background: var(--down); top: 25px; }
+.yearbars b { position: absolute; left: 0; right: 0; bottom: 0; text-align: center; font-size: 9px; font-weight: 400; color: var(--faint); }
+@media (max-width: 560px) { .wins { grid-template-columns: 1fr; } }
+
+/* Signals, redesigned */
+.picker { margin-top: 10px; display: grid; gap: 6px; }
+.verdict-card { margin-top: 12px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: rgba(228, 177, 90, .04); display: grid; gap: 6px; }
+.verdict-card.up { border-color: rgba(197, 224, 154, .55); background: rgba(197, 224, 154, .07); }
+.verdict-card.down { border-color: rgba(239, 125, 100, .55); background: rgba(239, 125, 100, .07); }
+.verdict-card small { color: var(--faint); letter-spacing: .08em; text-transform: uppercase; font-size: 10.5px; }
+.verdict-card h3 { margin: 0; font-family: "Fraunces", Georgia, serif; font-size: 30px; line-height: 1.1; font-weight: 600; letter-spacing: .01em; }
+.verdict-card.up h3 { color: var(--up); } .verdict-card.down h3 { color: var(--down); }
+.why { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 8px; }
+.trust { margin: 6px 0 0; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--muted); }
+.notice { margin: 10px 0 0; padding: 8px 12px; border-radius: 10px; border: 1px solid rgba(228, 177, 90, .35); background: rgba(228, 177, 90, .07); font-size: 12.5px; color: var(--gold-2); }
+.signals-card h4 { margin: 16px 0 6px; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--faint); font-weight: 500; }
+.fire .plan { margin: 2px 0; font-size: 13px; }
+.slog-day { border-top: 1px solid rgba(228, 196, 150, .1); padding: 8px 0; display: grid; gap: 6px; }
+.slog-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.slog-head em { font-style: normal; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 12px; }
+.slog-row { display: grid; grid-template-columns: 48px 1fr; gap: 10px; align-items: start; font-size: 13px; }
+.slog-row .tag { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 11px; letter-spacing: .06em; padding: 2px 0; text-align: center; border-radius: 6px; border: 1px solid currentColor; }
+.slog-row.up .tag { color: var(--up); } .slog-row.down .tag { color: var(--down); }
+.signals-card details { margin-top: 10px; }
+.sizer .k { width: 100%; margin: 6px 0 0; }
+.fine.hold { margin: 4px 0 8px; padding: 6px 10px; border-left: 3px solid var(--down); background: rgba(239, 125, 100, .06); }
+.slog-row .plan { display: inline-block; margin-top: 4px; padding: 4px 8px; border-radius: 8px; background: rgba(197, 224, 154, .07); font-size: 12.5px; }

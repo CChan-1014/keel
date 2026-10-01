@@ -339,6 +339,18 @@ def parse_earnings(payload: dict) -> dict | None:
     }
 
 
+def parse_earnings_date(payload: dict) -> dict | None:
+    """Next earnings date from Nasdaq (Zacks). Flagged estimated when the vendor says it is algorithmic."""
+    text = (((payload or {}).get("data") or {}).get("reportText")) or ""
+    m = re.search(r"(\d{1,2})/(\d{1,2})/(\d{4})", text)
+    if not m:
+        return None
+    eps = re.search(r"consensus EPS forecast for the quarter is \$(-?\d+(?:\.\d+)?)", text)
+    return {"date": f"{int(m.group(3)):04d}-{int(m.group(1)):02d}-{int(m.group(2)):02d}",
+            "estimated": "estimated" in text.lower(),
+            "consensus_eps": float(eps.group(1)) if eps else None}
+
+
 def headline_score(title: str) -> float | None:
     """Finance-word tone of one headline, from -1 to 1. None means no tone words."""
     lowered = title.lower()

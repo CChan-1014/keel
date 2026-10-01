@@ -562,7 +562,7 @@ def _reg_points(bars, geom_reg, start_index: int, extend: int) -> list[dict]:
         value = math.exp(intercept + slope * (i - origin))
         points.append({"time": bars[i]["date"], "value": round(value, 2)})
     last_i = len(bars) - 1
-    for step in (5, 10, 15, extend):
+    for step in sorted({x for x in (5, 10, 15, extend) if 0 < x <= extend}):   # extend=0: draw nothing past the last bar
         value = math.exp(intercept + slope * (last_i - origin + step))
         points.append({"time": add_sessions(bars[last_i]["date"], step), "value": round(value, 2)})
     # Unique times, last write wins.

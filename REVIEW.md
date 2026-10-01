@@ -64,3 +64,58 @@ Per signal on the unseen names, the KEEL swing setup was −0.001R per trade aga
 ## Files added or changed
 
 `server/signals.py` (18 signals), `research.py`, `confirm.py`, `fetch_universe.py`, `evidence.py`, `tape.py`, `journal.py`, `test_signals.py`, `test_quality.py`, `indicators.py` (`sanitize_bars`), `service.py`, `sources.py`, `main.py`, `web/src/SignalsPanel.tsx` and related types/styles/chart markers, `start.sh`, `check.sh`, `validation/` outputs and downloaded universes. `server/reversal.py` removed. 67 tests pass; the TypeScript build is clean; both desks load on live data.
+
+
+---
+
+## Addendum — rigor upgrade and the signal desk (30 September 2026, evening)
+
+**Research-grade changes** (all in `server/stats.py` and `server/research.py`; reproduce with `python -m server.research`):
+
+* **Factor-adjusted alpha.** Forward returns are now also measured net of market (SPY), size (IWM−SPY) and growth (QQQ−SPY) exposure, using rolling 252-day betas known before the signal bar. Verdicts are judged on this alpha, not raw returns. SPY and IWM are excluded from alpha tests because they are the factors. A prefix-invariance test guards against look-ahead in the betas.
+* **Trial ledger** (`validation/trial_ledger.json`): 168 counted statistical looks across three rounds. It feeds the deflated Sharpe.
+* **Stricter bar for "Validated"**: factor-adjusted clustered t ≥ 3.0 (Harvey–Liu–Zhu), deflated Sharpe ≥ 0.95, Benjamini–Hochberg q < 0.10, and a positive edge in both holdouts.
+* **Result: 0 of 36 signal sides validate.** Best alpha t-statistic 2.4; best deflated Sharpe 0.15. Only one side is reliably backwards: buying EMA50 crosses (t = −2.6).
+* **Label rule changed after seeing results.** "Wrong way" now requires a clustered t ≤ −2 so the label agrees with the t shown beside it. Previously a bootstrap p-value could label RSI(2) buys "wrong way" at t = −0.9. This changed display labels only; no signal or trigger changed.
+* **The pre-registered confirmation set is now consumed.** Its results were read, so it cannot serve again as a pristine holdout. New hypotheses (for example MSTR's bitcoin premium) need a fresh unseen set.
+
+**Sensitivity dial** (`signals.py`: `DIAL`, rules fixed before evaluation). A signal is "fresh" for 3 sessions after it fires.
+
+| Setting | Rule | Calls per stock per year (buy / sell) | 10-session edge vs baseline, buy / sell |
+|---|---|---|---|
+| Strict | KEEL swing setup or exit | 2.8 / 10.0 | +0.36% / +0.17% (CIs span zero) |
+| Balanced | 3+ net fresh triggers from 2+ families | 6.0 / 11.7 | +0.17% / −0.09% (CIs span zero) |
+| Active | any net surplus of fresh triggers | 27.5 / 33.9 | −0.08% / +0.18% (CIs span zero) |
+
+More frequent calls are available, and the UI shows what they have historically cost: activity rises about tenfold from Strict to Active while the measured edge stays indistinguishable from zero. On MSTR and TSLA alone (names the earlier KEEL work looked at, so in-sample), Strict buys averaged +6.7% over baseline across only 38 events, with no interval computed; treat that as a hypothesis to watch in the journal, not a result.
+
+**UI.** The Signal desk shows the selected setting's call with its drivers and measured cadence, fresh-trigger cards with stop, target and share size (2 ATR / 4 ATR plan, editable account and risk), a 60-session grid of every trigger with the three settings' calls as bars, filters by family and state, and the evidence behind each signal. While data is blocked, calls are suspended and the missing session is named.
+
+
+---
+
+## Addendum — Q3/Q4 view, 1–2 month outlook, seasonality (30 September 2026, night)
+
+* **1–2 month outlook** (`forecast.py`, `OutlookPanels.tsx`). Adds a 42-session horizon and a 5-year calibration window for horizons of 42+ sessions so an empirical band can be built (it previously needed 20 non-overlapping outcomes and could not). Each window shows an 80% empirical range from past forecast errors, a ±1σ range at recent volatility, the measured coverage, and the scheduled events inside the window. The central estimate is "no change" because no directional edge was confirmed. This also fills in the 63-session band that v3 withheld.
+* **Seasonality** (`seasonal.py`). Each calendar quarter and the "same dates in earlier years" windows (next 21 and 42 sessions) are compared with the average window over the whole history, so a stock that simply rose is not credited. Six slices are examined, so a pattern needs p < 0.0083 (Bonferroni) to be called distinguishable. Result for both desks: none is. TSLA Q3 and Q4 average about 5 points above an average quarter, at p ≈ 0.67 and 0.68 on 9 and 10 years. A unit test plants a real quarterly effect in synthetic data and confirms the check detects it, so the verdict is not just a test that cannot see anything.
+* **Tesla quarterly trend** (`tesla_quarters.py`). GAAP revenue, margins and net income from SEC XBRL (Q4 derived as full year minus Q1–Q3); deliveries, production and storage from the delivery releases Tesla furnishes as 8-K exhibits. The delivery release also announces the earnings date, so the Q3 date is confirmed when it is published (expected 2 October). Until then the date shown is Nasdaq/Zacks's algorithmic estimate and is labelled as such. One 2024 release (Q1) does not parse, so Q1 2025 has no year-over-year delivery figure.
+* **Not done:** the Street's Q3 delivery consensus (published on Tesla's investor site) is not fetched, and there is no price-reaction model for earnings or deliveries.
+
+
+---
+
+## Addendum — signal presentation, provisional bars and removal of projected lines (30 September 2026, late night)
+
+* **Provisional daily bar** (`provisional.py`). Nasdaq's daily history can post the newest session hours after the close, which suspended swing, rider and signals even though the finished session was already in the 5-minute feed. Measured against official bars on both desks: high, low and close agree within about 0.2%, the first 5-minute open can differ from the official opening print by up to ~1%, and the feed's volume is 22–38% low. So the newest session is now built from regular-session 5-minute bars, flagged provisional, never journaled, and replaced automatically when the official bar posts. Volume is rescaled by the recent official/5-minute ratio only when that ratio is stable (coefficient of variation ≤ 15%: true for MSTR at about 1.7×, false for TSLA, whose ratio ranged 0.5–1.3 across sessions). Where it is not stable, volume is assumed average, which keeps volume-gated signals (breakouts, gaps, climaxes, 52-week highs) quiet for that day instead of guessing. Desks are only suspended now when data is genuinely stale or a feed has failed.
+* **Projected lines removed.** Trend, regression and support/resistance lines previously extended 21 sessions into the future; the legacy "1M base/high/low" lines were drawn even on intraday charts; and a "historical median" path was projected forward. None of this beat "no change" in testing. Lines now stop at the last bar, and the legacy overlays and old paper-trade arrows sit behind an off-by-default "Old model overlays" toggle. An optional "1–2M range" layer draws the empirical ranges instead. A unit test guards against forward extrapolation; it caught a hard-coded +5/+10/+15 session extension in the regression line.
+* **Signals on every chart.** BUY/SELL arrows for the selected frequency setting now appear on daily and intraday charts (on intraday charts at the close of the day they fired).
+* **Signal panel rewritten for clarity.** Frequency settings renamed Selective / Standard / Frequent with their approximate yearly count; a plain-language verdict card; every signal explained in everyday words; a single dated signal list (replacing the grid of squares) with buy plans shown inline for recent buys; evidence and method disagreement moved under "How reliable are these signals?".
+* **Operational fix.** uvicorn waited on open browser event streams during shutdown, so restarted servers lingered and several processes shared one port, serving a mix of old and new code. `start.sh` now sets `--timeout-graceful-shutdown 3`.
+
+---
+
+## Addendum — feed-cache cancellation bug (1 October 2026)
+
+A bug in the original `Feed.cached` made the server permanently return HTTP 500 after an ordinary browser reload. Concurrent requests share one in-flight fetch; `await task` let one caller's cancellation (a closed tab, a reload, switching desks) cancel the fetch for everyone, and the clean-up only ran on ordinary exceptions, so the cancelled task stayed registered and every later request for that feed received `CancelledError` until the server restarted. In the browser this looked like repeated `ASGI callable returned without completing response` errors and a reconnect storm on the live stream.
+
+Fixed by shielding the shared fetch from individual callers and always unregistering it in a `finally`. Four unit tests cover it (a cancelled caller does not cancel the shared fetch; a cancelled fetch does not poison the key; a failed refresh keeps the previous copy; a first-ever failure is not cached). Verified end to end: 150 requests opened and abruptly closed against a running server produced no errors, and the dashboards and live stream answered normally afterwards (0.03–0.17 s warm). 96 tests pass.

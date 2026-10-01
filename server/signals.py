@@ -377,3 +377,90 @@ def conviction_label(score):
         if score >= floor:
             return label
     return 'Strong sell'
+
+
+# --------------------------------------------------------------------------- sensitivity dial
+# Rules fixed before evaluation. A signal is "fresh" for FRESH sessions after it fires.
+# strict   : the KEEL swing engine's own setup/exit trigger.
+# balanced : at least 3 more fresh buys than sells (or the reverse), across 2+ families.
+# active   : any surplus of fresh buys over sells (or the reverse).
+DIAL = ('strict', 'balanced', 'active')
+DIAL_RULES = {
+    'strict': 'KEEL swing setup (buy) or swing exit (sell) fired in the last 3 sessions',
+    'balanced': '3+ more fresh buy than sell triggers, from at least 2 families',
+    'active': 'Any surplus of fresh buy over sell triggers (or the reverse)',
+}
+FRESH = 3
+
+
+def fresh_arrays(trigs, n):
+    """Per-bar counts of distinct signals (and families) with a trigger in the last FRESH sessions."""
+    buys, sells = [0] * n, [0] * n
+    fam_b = [set() for _ in range(n)]
+    fam_s = [set() for _ in range(n)]
+    for d, _ in SIGNALS:
+        t = trigs[d.id]
+        for side, cnt, fam in (('buy', buys, fam_b), ('sell', sells, fam_s)):
+            last = -10 ** 9
+            for i in range(n):
+                if t[side][i]:
+                    last = i
+                if i - last < FRESH:
+                    cnt[i] += 1
+                    fam[i].add(d.family)
+    sw = trigs['keel_swing']
+    sw_b, sw_s = [False] * n, [False] * n
+    lb = ls = -10 ** 9
+    for i in range(n):
+        if sw['buy'][i]:
+            lb = i
+        if sw['sell'][i]:
+            ls = i
+        sw_b[i], sw_s[i] = i - lb < FRESH, i - ls < FRESH
+    return {'buys': buys, 'sells': sells, 'fam_buys': [len(s) for s in fam_b],
+            'fam_sells': [len(s) for s in fam_s], 'swing_buy': sw_b, 'swing_sell': sw_s}
+
+
+def dial_state(fa, setting, i):
+    net = fa['buys'][i] - fa['sells'][i]
+    if setting == 'strict':
+        b, s = fa['swing_buy'][i], fa['swing_sell'][i]
+        return 'neutral' if b == s else 'buy' if b else 'sell'
+    if setting == 'balanced':
+        if net >= 3 and fa['fam_buys'][i] >= 2:
+            return 'buy'
+        if net <= -3 and fa['fam_sells'][i] >= 2:
+            return 'sell'
+        return 'neutral'
+    return 'buy' if net > 0 else 'sell' if net < 0 else 'neutral'
+
+
+def dial_series(fa, setting, n):
+    out = [dial_state(fa, setting, i) for i in range(n)]
+    for i in range(min(WARMUP, n)):
+        out[i] = 'neutral'
+    return out
+
+
+# Plain-English meaning of each trigger, for the interface.
+PLAIN = {
+    'donchian': ('Price broke above its 55-day high (trend breakout).', 'Price fell below its 20-day low (trend breakdown).'),
+    'supertrend': ('The Supertrend trend indicator flipped to up.', 'The Supertrend trend indicator flipped to down.'),
+    'ema50_cross': ('Price moved back above its 50-day average.', 'Price dropped below its 50-day average.'),
+    'ma_cross': ('The 21-day average crossed above the 50-day average.', 'The 21-day average crossed below the 50-day average.'),
+    'golden_cross': ('The 50-day average crossed above the 200-day (golden cross).', 'The 50-day average crossed below the 200-day (death cross).'),
+    'adx_di': ('Upward pressure overtook downward pressure in a strong trend.', 'Downward pressure overtook upward pressure in a strong trend.'),
+    'keel_swing': ('KEEL swing setup: a breakout or pullback bounce inside an uptrend.', 'Trend weakened: closed below the 50-day, or twice below the 21-day.'),
+    'macd': ('Momentum turned up (MACD crossed above its signal line).', 'Momentum turned down (MACD crossed below its signal line).'),
+    'rs_leader': ('Outperforming the Nasdaq-100, at a 60-day relative high.', 'Underperforming the Nasdaq-100, at a 60-day relative low.'),
+    'high52': ('New 52-week high on healthy volume.', 'New 52-week low.'),
+    'rsi2': ('Sharp short-term sell-off inside an uptrend (oversold bounce setup).', 'Sharp short-term spike (overbought).'),
+    'bollinger_rev': ('Price recovered from below its lower volatility band.', 'Price fell back from above its upper volatility band.'),
+    'ibs': ('Closed near the bottom of the day\'s range inside an uptrend.', 'Closed near the top of the day\'s range.'),
+    'dip_rebound': ('Dipped under its 21-day average in an uptrend, then turned up.', 'Spiked over its 21-day average in a downtrend, then turned down.'),
+    'squeeze': ('Broke out upward after a quiet, tight-range squeeze.', 'Broke down after a quiet, tight-range squeeze.'),
+    'climax': ('Heavy-volume capitulation sell-off (possible low).', 'Heavy-volume blow-off rally (possible top).'),
+    'failed_break': ('A breakdown failed and reversed up (bear trap).', 'A breakout failed and reversed down (bull trap).'),
+    'gap': ('Gapped up on heavy volume and held the gain.', 'Gapped down on heavy volume and held the loss.'),
+}
+assert set(PLAIN) == {d.id for d, _ in SIGNALS}

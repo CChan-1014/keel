@@ -8,6 +8,8 @@ Read **REVIEW.md** first (v4: what was wrong, the 18-signal library, and the out
 
 - `server/signals.py`: 18 causal buy/sell signal families (trend, momentum, mean reversion, volatility, price action), about 115 buy and 150 sell triggers per ticker per year. The Signal tape panel shows each one's live state, frequency and its own measured evidence.
 - `python -m server.research` and `python -m server.confirm` reproduce the cross-universe event study, random-entry null, walk-forward gate and the pre-registered test on unseen tickers (`validation/PREREGISTERED.md`). `python -m server.fetch_universe [--confirm]` re-downloads the data.
+- Sensitivity dial (Strict / Balanced / Active) sets how often the desk calls; `validation/signal_evidence.json` records each setting's frequency and measured edge. `server/stats.py` holds the deflated Sharpe, rolling factor betas and trial ledger (`validation/trial_ledger.json`).
+- `seasonal.py`, `tesla_quarters.py`: quarter seasonality for both desks; Tesla's quarterly deliveries and financials from SEC filings; next-earnings dates for both desks. The 1–2 month outlook uses the forecast module's empirical ranges.
 - `server/journal.py` keeps an append-only forward journal in `data/journal.sqlite` (`/api/journal`). Past sessions are never rewritten; provider restatements are recorded separately.
 - `sanitize_bars` repairs or drops provider-glitch bars with an audit trail.
 - `./check.sh` runs tests and the TypeScript build (`--research` also re-runs the studies). `PORT=8800 ./start.sh` changes the port. Set `KEEL_SEC_UA` to a real contact for SEC requests.
